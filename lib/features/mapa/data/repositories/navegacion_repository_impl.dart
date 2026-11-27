@@ -1,6 +1,4 @@
 import 'package:potro_mapa/features/mapa/data/datasources/supabase_navegacion_datasource.dart';
-import 'package:potro_mapa/features/mapa/data/dto/arista_navegacion_dto.dart';
-import 'package:potro_mapa/features/mapa/data/dto/nodo_navegacion_dto.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/arista_navegacion.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/nodo_navegacion.dart';
 import 'package:potro_mapa/features/mapa/domain/repositories/navegacion_repository.dart';

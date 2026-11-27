@@ -178,7 +178,6 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
   Future<List<Edificio>> build() async {
     final edificios = await _obtenerEdificios();
     _edificiosCache = edificios;
-    await _cargarNavegacion();
     return edificios;
   }
 
@@ -200,7 +199,6 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
     if (state.value != null) {
       _edificiosCache = state.value!;
     }
-    await _cargarNavegacion();
   }
 
   /// Selecciona un edificio y carga sus pisos.
@@ -287,6 +285,7 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
       return;
     }
 
+    await _cargarNavegacion();
     final nodosOrigen = _nodos
         .where((n) =>
             n.edificioId == _edificioOrigenRuta!.id && n.tipoNodo == 'acceso')

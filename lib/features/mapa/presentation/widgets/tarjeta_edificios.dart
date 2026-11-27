@@ -88,7 +88,7 @@ class TarjetaEdificios extends StatelessWidget {
                           Row(
                             children: [
                               Icon(
-                                Icons.layers_outlined,
+                                Icons.place_outlined,
                                 size: 13,
                                 color: seleccionado
                                     ? fondo.withValues(alpha: 0.8)
@@ -96,7 +96,7 @@ class TarjetaEdificios extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                'Ver niveles',
+                                'Ver en el mapa',
                                 style: TextStyle(
                                   color: seleccionado
                                       ? fondo.withValues(alpha: 0.8)

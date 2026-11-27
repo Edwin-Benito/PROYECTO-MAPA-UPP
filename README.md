@@ -8,7 +8,7 @@ sanitarios y oficinas.
 
 ## Funcionalidades
 
-- **Mapa interactivo** con `flutter_map` + OpenStreetMap.
+- **Mapa interactivo** con el SDK oficial de Mapbox en Android, iOS y Web. Linux usa `flutter_map`.
   - Perímetro del campus con los vértices A–F del KML.
   - Pines de DOC‑1, DOC‑2 y BIB‑01 con selección y centrado automático.
   - Controles de acercar, alejar y recentrar.
@@ -55,12 +55,15 @@ lib/
 - **Navegación:** `go_router` 18 con `StatefulShellRoute.indexedStack`.
 - **Datos:** Supabase (`supabase_flutter`), tres esquemas:
   `catalogo`, `navegacion` y `plataforma`.
-- **Mapa:** `flutter_map` 8 y `latlong2`.
+- **Mapa:** `mapbox_maps_flutter` 3.36.0, con un renderizador raster para Linux. Las capas del campus se entregan al SDK como GeoJSON y el catálogo se consulta mediante el ViewModel de Riverpod.
 
 ## Requisitos
 
-- Flutter 3.50 o superior.
-- Emulador o dispositivo Android (la app se probó en Android 14 / API 34).
+- Flutter 3.47 y Dart 3.13 como mínimos de las dependencias fijadas. Esta fase se verificó con Flutter 3.50.0 y Dart 3.14.0.
+- Android API 21 como mínimo del SDK de Mapbox. Gradle usa el mínimo de Flutter y el manifiesto ya concede acceso a Internet.
+- iOS requiere macOS con Xcode para compilar. El proyecto generado usa iOS 15 y Swift Package Manager.
+- Web requiere un navegador con WebGL 2. El plugin carga Mapbox GL JS automáticamente.
+- [Requisitos oficiales de Mapbox para Flutter](https://docs.mapbox.com/flutter/maps/api/latest/).
 - Proyecto de Supabase con las tablas y políticas del repositorio.
 
 ## Configuración local
@@ -71,14 +74,38 @@ lib/
    ```env
    SUPABASE_URL=https://<proyecto>.supabase.co
    SUPABASE_ANON_KEY=<clave anon pública>
-   MAPBOX_ACCESS_TOKEN=<opcional>
+   MAPBOX_ACCESS_TOKEN=<token público pk. para Android, iOS y Web>
    ```
 
-3. No subas `config.env` al repositorio. La app solo necesita la clave
-   **anon**; nunca incluyas una clave `service_role`.
+3. Mantén `config.env` fuera del repositorio. El archivo se empaqueta como asset y su contenido queda accesible al cliente. Incluye solo la clave **anon** de Supabase y el token público de Mapbox.
 
-> `config.env` se empaqueta como asset porque Flutter 3.50 para Android no
-> incluye `.env` de forma fiable. El archivo está en `.gitignore`.
+El parámetro `--dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"` tiene prioridad sobre el valor del archivo. El buscador permanece disponible cuando falta el token. Linux puede mostrar OpenStreetMap sin token.
+
+## Datos geográficos
+
+`docs/UPP.kml` es la fuente original. Regenera y verifica los archivos versionados con Python 3.
+
+```bash
+python3 tools/kml_a_geojson.py
+python3 tools/kml_a_geojson.py --check
+```
+
+| Archivo en `assets/geo/` | Contenido |
+| --- | --- |
+| `campus_boundary.geojson` | Polígono del campus |
+| `buildings.geojson` | Siete puntos y siete polígonos |
+| `access_points.geojson` | Diez entradas y salidas registradas en el KML |
+| `points_of_interest.geojson` | Los seis vértices de referencia A–F |
+
+Cada entidad conserva el identificador del KML. `site_id` relaciona puntos,
+polígonos y accesos. `building_code` contiene un código existente en Supabase
+cuando se conoce. La conversión usa posiciones 2D en orden longitud, latitud.
+
+Mapbox dibuja el perímetro y los polígonos de edificios. Los pines del catálogo
+usan las coordenadas de Supabase y, cuando faltan, el punto GeoJSON del mismo
+código. Los accesos esperan verificación de campo antes de usarse para routing.
+Los dos puntos de la segunda planta de la biblioteca están identificados con
+`level: 2` y `routing_destination: false`.
 
 ## Base de datos
 
@@ -90,7 +117,7 @@ Ejecuta los scripts **en este orden** desde *Supabase → SQL Editor → New que
 | 2 | [`docs/datos-iniciales.sql`](docs/datos-iniciales.sql) | Siembra tipos, 4 edificios, pisos reales, 6 nodos del perímetro y 3 espacios. |
 | 3 | [`docs/ajustar-pisos.sql`](docs/ajustar-pisos.sql) | Corrige bases que ya tenían 3 pisos genéricos por edificio. Es idempotente. |
 | 4 | [`docs/datos-ampliados.sql`](docs/datos-ampliados.sql) | Agrega 24 espacios de ejemplo (27 en total). Es idempotente. |
-| 5 | [`docs/datos-navegacion.sql`](docs/datos-navegacion.sql) | Crea las aristas del grafo peatonal del perímetro. |
+| 5 | [`docs/datos-navegacion.sql`](docs/datos-navegacion.sql) | Crea aristas provisionales entre vértices del perímetro. |
 | 6 | [`docs/exponer-esquemas.sql`](docs/exponer-esquemas.sql) | Expone `catalogo` y `navegacion` en PostgREST y concede lectura. |
 | 7 | [`docs/rpc-campus.sql`](docs/rpc-campus.sql) | Crea las funciones `buscar_espacios`, `espacio_detalle` y `resumen_campus` (plan B). |
 | 8 | [`docs/verificacion.sql`](docs/verificacion.sql) | Solo lectura: valida conteos, pisos, duplicados y RPC. |
@@ -107,6 +134,7 @@ tipos_espacio 6 | edificios 4 | pisos 8 | espacios 27 | nodos 6 | aristas 30
 flutter pub get
 flutter emulators --launch micro_ai
 flutter run -d emulator-5554
+flutter run -d chrome
 ```
 
 Para comprobar el análisis y las pruebas:

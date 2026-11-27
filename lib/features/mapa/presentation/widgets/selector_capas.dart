@@ -1,3 +1,5 @@
+import 'plataforma_mapa.dart';
+
 import 'package:flutter/material.dart';
 
 import 'package:potro_mapa/core/config/app_config.dart';
@@ -16,7 +18,9 @@ class SelectorCapas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final capas = capasMapaDisponibles();
+    final capas = capasMapaDisponibles().where(
+      (capa) => !usaSdkMapbox || capa.estilo != EstiloMapa.openStreetMap,
+    );
     final tieneToken = AppConfig.mapboxAccessToken.isNotEmpty;
 
     return Material(
@@ -112,11 +116,7 @@ class SelectorCapas extends StatelessWidget {
                       child: const Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.info_outline,
-                            color: doradoUpp,
-                            size: 18,
-                          ),
+                          Icon(Icons.info_outline, color: doradoUpp, size: 18),
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(

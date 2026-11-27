@@ -43,6 +43,3 @@ build/
 .env.*.local
 config.env
 config.*.env
-
-# Web
-**/web/

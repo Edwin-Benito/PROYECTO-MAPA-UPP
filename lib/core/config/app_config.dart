@@ -19,7 +19,11 @@ class AppConfig {
 
     _supabaseUrl = env.dotenv.maybeGet('SUPABASE_URL')?.trim();
     _supabaseAnonKey = env.dotenv.maybeGet('SUPABASE_ANON_KEY')?.trim();
-    _mapboxAccessToken = env.dotenv.maybeGet('MAPBOX_ACCESS_TOKEN')?.trim();
+    const tokenCompilacion = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
+    final token = tokenCompilacion.trim().isNotEmpty
+        ? tokenCompilacion.trim()
+        : env.dotenv.maybeGet('MAPBOX_ACCESS_TOKEN')?.trim() ?? '';
+    _mapboxAccessToken = token.startsWith('pk.') ? token : null;
 
     final url = Uri.tryParse(supabaseUrl);
     if (url == null ||

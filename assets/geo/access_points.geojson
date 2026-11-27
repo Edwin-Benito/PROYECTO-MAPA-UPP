@@ -1,0 +1,195 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "03259D9C5F433C3C3900",
+      "properties": {
+        "name": "Entrada y Salida No.2 del Edificio de docencia 1",
+        "site_id": "docencia-1",
+        "building_code": "DOC-1",
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68597393716394,
+          19.97882608358492
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0820DF5981433C3CD616",
+      "properties": {
+        "name": "Entrada y Salida No.1 del Edificio de docencia 1",
+        "site_id": "docencia-1",
+        "building_code": "DOC-1",
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68626519082557,
+          19.97873011532056
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0B18F69AFA433C3D6987",
+      "properties": {
+        "name": "Entrada y Salida No.3 del Edificio de docencia 1",
+        "site_id": "docencia-1",
+        "building_code": "DOC-1",
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68656587983658,
+          19.97889175148148
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "041D7535DC433C3DFFB3",
+      "properties": {
+        "name": "Entrada y Salida No.1 del Edificio de docencia 2",
+        "site_id": "docencia-2",
+        "building_code": "DOC-2",
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68401362968535,
+          19.98096536937658
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "016FBD72E1433C3E3B51",
+      "properties": {
+        "name": "Entrada y Salida No.2 del Edificio de docencia 2",
+        "site_id": "docencia-2",
+        "building_code": "DOC-2",
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68390073008935,
+          19.98123284513671
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "00BD124694433C3F057C",
+      "properties": {
+        "name": "Entrada y Salida No.1 de biblioteca",
+        "site_id": "biblioteca",
+        "building_code": "BIB-01",
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.683801347312,
+          19.98013374031852
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "076CDFBE37433C3FB154",
+      "properties": {
+        "name": "Entrada y Salida de la segunda planta de la biblioteca de la zona 1",
+        "site_id": "biblioteca",
+        "building_code": "BIB-01",
+        "level": 2,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68382160195192,
+          19.9804699906334
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "05BBC663A9433C40A770",
+      "properties": {
+        "name": "Entrada y Salida de la segunda planta de la biblioteca de la zona 2",
+        "site_id": "biblioteca",
+        "building_code": "BIB-01",
+        "level": 2,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68362555597555,
+          19.98039816627118
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "023263CE98433C4251AB",
+      "properties": {
+        "name": "Entrada y salida de la cafeteria No.1",
+        "site_id": "cafeteria-1",
+        "building_code": null,
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68464276881417,
+          19.97941847639545
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0C8F5E79D3433C43972E",
+      "properties": {
+        "name": "Entrada y salida de la cafeteria No. 2",
+        "site_id": "cafeteria-2",
+        "building_code": null,
+        "level": null,
+        "exterior_status": "unverified",
+        "routing_destination": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68668154716956,
+          19.97900438542506
+        ]
+      }
+    }
+  ]
+}

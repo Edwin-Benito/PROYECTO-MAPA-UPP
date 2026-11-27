@@ -1,6 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
-import 'package:potro_mapa/core/red/supabase_client.dart';
 import 'package:potro_mapa/features/mapa/data/dto/edificio_dto.dart';
 import 'package:potro_mapa/features/mapa/data/dto/piso_dto.dart';
 import 'package:potro_mapa/features/mapa/data/dto/plano_dto.dart';

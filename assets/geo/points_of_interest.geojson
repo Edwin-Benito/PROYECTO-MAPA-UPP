@@ -1,0 +1,95 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "08F73A7A943AD69068D9",
+      "properties": {
+        "name": "A",
+        "kind_detail": "boundary_vertex"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68579657001486,
+          19.97737891390045
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "08323C79243AD69155EC",
+      "properties": {
+        "name": "B",
+        "kind_detail": "boundary_vertex"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68515283720981,
+          19.97915779473003
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0531C2E2433AD691ECD7",
+      "properties": {
+        "name": "C",
+        "kind_detail": "boundary_vertex"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68261842037501,
+          19.97830454470597
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0356A2FB573AD6925F58",
+      "properties": {
+        "name": "D",
+        "kind_detail": "boundary_vertex"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.6817663769675,
+          19.98132658742261
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "03A025F80A3AD692C88F",
+      "properties": {
+        "name": "E",
+        "kind_detail": "boundary_vertex"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68543642920623,
+          19.98237880246438
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "063C12D6EC3AD6931B53",
+      "properties": {
+        "name": "F",
+        "kind_detail": "boundary_vertex"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68717126439702,
+          19.97785574223694
+        ]
+      }
+    }
+  ]
+}

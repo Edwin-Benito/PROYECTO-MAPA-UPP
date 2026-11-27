@@ -1,0 +1,385 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "0915051182432CA2CF53",
+      "properties": {
+        "name": "Edificio de Docencia 1",
+        "site_id": "docencia-1",
+        "building_code": "DOC-1"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68624950071452,
+          19.97883466691549
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "081F64B61D432CA3A76C",
+      "properties": {
+        "name": "Espacio del Edificio de Docencia 1",
+        "site_id": "docencia-1",
+        "building_code": "DOC-1"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -98.68651009542651,
+              19.97904405963849
+            ],
+            [
+              -98.68659410952554,
+              19.97884859336203
+            ],
+            [
+              -98.6860110722429,
+              19.97863708539787
+            ],
+            [
+              -98.68592841606768,
+              19.97883451997723
+            ],
+            [
+              -98.68651009542651,
+              19.97904405963849
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0C35D7CEE4432CA4BF90",
+      "properties": {
+        "name": "Edificio de Docencia 2",
+        "site_id": "docencia-2",
+        "building_code": "DOC-2"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68396688850463,
+          19.98110777819995
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0CDCB9574A432CA51A67",
+      "properties": {
+        "name": "Espacio del Edificio de Docencia 2",
+        "site_id": "docencia-2",
+        "building_code": "DOC-2"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -98.68417543742554,
+              19.98132972657525
+            ],
+            [
+              -98.68427629072114,
+              19.98104734189782
+            ],
+            [
+              -98.68374221623696,
+              19.98088051572734
+            ],
+            [
+              -98.68364419363678,
+              19.98116059927123
+            ],
+            [
+              -98.68417543742554,
+              19.98132972657525
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0A3B2A97C5432CA4200F",
+      "properties": {
+        "name": "Biblioteca",
+        "site_id": "biblioteca",
+        "building_code": "BIB-01"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.6837631166809,
+          19.9802995599431
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "077A851766432CA48B41",
+      "properties": {
+        "name": "Espacio de la Bliblioteca",
+        "site_id": "biblioteca",
+        "building_code": "BIB-01"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -98.68393071618364,
+              19.98050187959691
+            ],
+            [
+              -98.68399805724981,
+              19.98032507625564
+            ],
+            [
+              -98.68384905529314,
+              19.98027562945461
+            ],
+            [
+              -98.68388395998538,
+              19.98017226597391
+            ],
+            [
+              -98.6837085644956,
+              19.98011909205675
+            ],
+            [
+              -98.68368636200456,
+              19.98017608967205
+            ],
+            [
+              -98.68360129657056,
+              19.980147297558
+            ],
+            [
+              -98.68352083457891,
+              19.98037146027599
+            ],
+            [
+              -98.68393071618364,
+              19.98050187959691
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "03A796D341433C41B347",
+      "properties": {
+        "name": "Cafateria 1",
+        "site_id": "cafeteria-1",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.6845624077344,
+          19.97938019570384
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0A6E8FCCC2433C4220B3",
+      "properties": {
+        "name": "Cafeteria 1",
+        "site_id": "cafeteria-1",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -98.68460947874588,
+              19.97947439936748
+            ],
+            [
+              -98.6846650813164,
+              19.97934424593016
+            ],
+            [
+              -98.68450888453883,
+              19.9792858910059
+            ],
+            [
+              -98.68445461841715,
+              19.97942652719905
+            ],
+            [
+              -98.68460947874588,
+              19.97947439936748
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "01F1C2624F433C4343B4",
+      "properties": {
+        "name": "Cafeteria 2",
+        "site_id": "cafeteria-2",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68672754237643,
+          19.97897595598792
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0914A8256C433C42EE7C",
+      "properties": {
+        "name": "Cafeteria 2",
+        "site_id": "cafeteria-2",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -98.68668058038652,
+              19.97902085994411
+            ],
+            [
+              -98.6867401308102,
+              19.97903524018072
+            ],
+            [
+              -98.68677497592807,
+              19.97894150637051
+            ],
+            [
+              -98.68672208252329,
+              19.97892374638159
+            ],
+            [
+              -98.68668058038652,
+              19.97902085994411
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "080D1EBE02433C447EA7",
+      "properties": {
+        "name": "Modulo de Salones 1",
+        "site_id": "modulo-salones-1",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68443822056123,
+          19.97965362356694
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0598E61879433C444A28",
+      "properties": {
+        "name": "Modulo de Salones 1",
+        "site_id": "modulo-salones-1",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -98.68454227905781,
+              19.979521494394
+            ],
+            [
+              -98.68445011697615,
+              19.97948599221863
+            ],
+            [
+              -98.68433939196451,
+              19.97979430826045
+            ],
+            [
+              -98.68443150556162,
+              19.97982977651088
+            ],
+            [
+              -98.68454227905781,
+              19.979521494394
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "0DB6D82BDC433C4612B6",
+      "properties": {
+        "name": "Tienda/Papelearia 1",
+        "site_id": "tienda-papeleria-1",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -98.68557976164459,
+          19.98042525617573
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "02182498CB433C458824",
+      "properties": {
+        "name": "Tienda/Papelearia 1",
+        "site_id": "tienda-papeleria-1",
+        "building_code": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -98.68554928376516,
+              19.9804569852575
+            ],
+            [
+              -98.68559084655564,
+              19.98046417975403
+            ],
+            [
+              -98.68561824069467,
+              19.9804115283575
+            ],
+            [
+              -98.68556848943187,
+              19.98039912478291
+            ],
+            [
+              -98.68554928376516,
+              19.9804569852575
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
