@@ -1,0 +1,48 @@
+# ---------------------------------------------------------------
+# .gitignore para Flutter - Potro Mapa
+# ---------------------------------------------------------------
+
+# Misceláneos
+.DS_Store
+*.local
+.idea/
+*.iml
+
+# Flutter / Dart / Pub
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+
+# Android
+**/android/.gradle
+**/android/local.properties
+**/android/**/GeneratedPluginRegistrant.java
+**/android/**/google-services.json
+**/android/app/release/
+**/android/app/debug/
+
+# iOS / macOS
+**/ios/.environment
+**/ios/Flutter/.last_build_id
+**/ios/Flutter/app.flx
+**/ios/Flutter/app.xcconfig
+**/ios/Flutter/app.framework
+**/ios/Flutter/app.xcframework
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/app.dSYM
+**/ios/Pods
+**/ios/Runner/GeneratedPluginRegistrant.*
+**/ios/Runner/GoogleService-Info.plist
+**/macos/Flutter/GeneratedPluginRegistrant.*
+
+# Variables de entorno (no subir al repositorio)
+.env
+.env.local
+.env.*.local
+config.env
+config.*.env
+
+# Web
+**/web/
