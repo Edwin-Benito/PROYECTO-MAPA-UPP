@@ -1,9 +1,9 @@
+import 'package:potro_mapa/features/mapa/domain/entities/nodo_navegacion.dart';
+
 /// DTO (Data Transfer Object) para un nodo de navegación.
 ///
 /// Traduce entre la representación JSON de Supabase y la entidad de dominio
 /// [NodoNavegacion].
-import 'package:potro_mapa/features/mapa/domain/entities/nodo_navegacion.dart';
-
 class NodoNavegacionDTO {
   final String id;
   final String edificioId;

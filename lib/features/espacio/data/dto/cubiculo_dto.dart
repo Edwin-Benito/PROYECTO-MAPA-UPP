@@ -1,9 +1,9 @@
+import 'package:potro_mapa/features/espacio/domain/entities/cubiculo.dart';
+
 /// DTO (Data Transfer Object) para un cubículo.
 ///
 /// Traduce entre la representación JSON de Supabase y la entidad de dominio
 /// [Cubiculo].
-import 'package:potro_mapa/features/espacio/domain/entities/cubiculo.dart';
-
 class CubiculoDTO {
   final String id;
   final String espacioId;

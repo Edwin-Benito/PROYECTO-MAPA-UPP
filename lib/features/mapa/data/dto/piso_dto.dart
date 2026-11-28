@@ -1,6 +1,6 @@
-/// Data Transfer Object: Piso.
 import 'package:potro_mapa/features/mapa/domain/entities/piso.dart';
 
+/// Data Transfer Object: Piso.
 class PisoDTO {
   final String id;
   final String edificioId;

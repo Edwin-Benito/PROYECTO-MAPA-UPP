@@ -14,23 +14,25 @@ class BusquedaRepositoryImpl implements BusquedaRepository {
   Future<List<ResultadoBusqueda>> buscarEspacios(
     String termino, {
     List<String>? categorias,
+    String? edificioId,
+    String? pisoId,
+    int desplazamiento = 0,
     int limite = SupabaseBusquedaDataSource.limitePorDefecto,
   }) async {
     final dtos = await dataSource.buscarEspacios(
       termino,
       categorias: categorias,
+      edificioId: edificioId,
+      pisoId: pisoId,
+      desplazamiento: desplazamiento,
       limite: limite,
     );
-    return dtos
-        .map((dto) => ResultadoBusqueda.fromDto(dto.toJson()))
-        .toList();
+    return dtos.map((dto) => ResultadoBusqueda.fromDto(dto.toJson())).toList();
   }
 
   @override
   Future<List<TipoEspacio>> obtenerTiposEspacio() async {
     final dtos = await dataSource.obtenerTiposEspacio();
-    return dtos
-        .map((dto) => TipoEspacio.fromDto(dto.toJson()))
-        .toList();
+    return dtos.map((dto) => TipoEspacio.fromDto(dto.toJson())).toList();
   }
 }

@@ -34,11 +34,7 @@ class AppRouter {
     initialLocation: '/',
     debugLogDiagnostics: true,
     routes: [
-      GoRoute(
-        path: '/',
-        name: 'inicio',
-        redirect: (context, state) => '/mapa',
-      ),
+      GoRoute(path: '/', name: 'inicio', redirect: (context, state) => '/mapa'),
       // Ramas principales: comparten la barra de navegación inferior y
       // conservan su estado al cambiar de pestaña.
       StatefulShellRoute.indexedStack(
@@ -50,7 +46,9 @@ class AppRouter {
               GoRoute(
                 path: '/mapa',
                 name: 'mapa',
-                builder: (context, state) => const MapaScreen(),
+                builder: (context, state) => MapaScreen(
+                  edificioSolicitado: state.uri.queryParameters['edificio'],
+                ),
               ),
             ],
           ),
@@ -81,7 +79,10 @@ class AppRouter {
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
-          return EspacioDetalleScreen(id: id);
+          return EspacioDetalleScreen(
+            id: id,
+            cubiculoId: state.uri.queryParameters['cubiculo'],
+          );
         },
       ),
       GoRoute(
@@ -126,10 +127,8 @@ class _PantallaError extends StatelessWidget {
                 Text(
                   'Página no encontrada',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: tinta,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: tinta, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 const Text(

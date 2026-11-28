@@ -5,7 +5,6 @@ import 'package:potro_mapa/core/config/app_config.dart';
 import 'package:potro_mapa/core/di/providers.dart';
 import 'package:potro_mapa/core/red/supabase_client.dart';
 import 'package:potro_mapa/core/tema/tema.dart';
-import 'package:potro_mapa/features/mapa/presentation/widgets/plataforma_mapa.dart';
 
 /// Punto de entrada de la aplicación Potro Mapa (Mapa Interactivo UPP).
 ///
@@ -21,7 +20,7 @@ void main() async {
 
   await AppConfig.init();
   final token = AppConfig.mapboxAccessToken;
-  if (usaSdkMapbox && token.isNotEmpty) {
+  if (token.isNotEmpty) {
     MapboxOptions.setAccessToken(token);
   }
   await SupabaseClient.init();

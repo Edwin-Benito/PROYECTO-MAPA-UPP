@@ -477,7 +477,7 @@ class _Tecnologias extends StatelessWidget {
     'Riverpod',
     'Supabase',
     'PostgreSQL',
-    'OpenStreetMap',
+    'Mapbox',
   ];
 
   @override

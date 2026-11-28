@@ -8,18 +8,19 @@ sanitarios y oficinas.
 
 ## Funcionalidades
 
-- **Mapa interactivo** con el SDK oficial de Mapbox en Android, iOS y Web. Linux usa `flutter_map`.
+- **Mapa interactivo** con el SDK oficial de Mapbox en Android e iOS. Linux se usa para desarrollo y procesamiento geográfico.
   - Perímetro del campus con los vértices A–F del KML.
   - Pines de DOC‑1, DOC‑2 y BIB‑01 con selección y centrado automático.
-  - Controles de acercar, alejar y recentrar.
-  - Carrusel inferior con los edificios del catálogo.
-- **Búsqueda de espacios**
-  - Campo de texto con *debounce* (350 ms) para no consultar en cada tecla.
-  - Chips de categoría combinables con el texto.
+  - Controles de cámara, capas y ubicación puntual bajo demanda.
+  - El pin, el carrusel y la búsqueda abren el panel de plantas. Los espacios se consultan al expandir una planta o buscar dentro del edificio.
+- **Búsqueda del campus**
+  - Campo de texto con *debounce* (275 ms) para no consultar en cada tecla.
+  - Coincidencias parciales sin distinguir mayúsculas ni acentos, con filtros por categoría. Los cubículos y ocupantes se incluyen cuando el catálogo los publica.
   - Sugerencias iniciales del catálogo y estados de carga, vacío y error.
 - **Ficha de espacio**
   - Categoría, estado, edificio, nivel, capacidad, descripción y accesos.
-  - Acciones para ver el espacio en el mapa y reportar información.
+  - Acciones para abrir el edificio en el mapa, preparar el destino y reportar información. Se muestran indicaciones interiores textuales cuando están registradas.
+- **Cómo llegar** permite elegir la ubicación actual o buscar un edificio de origen. Solo la opción GPS solicita permiso, en primer plano. Las rutas esperan accesos exteriores verificados y un motor peatonal.
 - **Navegación**
   - Barra inferior con tres ramas: **Mapa**, **Buscar** e **Info**.
   - Pantallas de detalle y privacidad a pantalla completa.
@@ -55,14 +56,13 @@ lib/
 - **Navegación:** `go_router` 18 con `StatefulShellRoute.indexedStack`.
 - **Datos:** Supabase (`supabase_flutter`), tres esquemas:
   `catalogo`, `navegacion` y `plataforma`.
-- **Mapa:** `mapbox_maps_flutter` 3.36.0, con un renderizador raster para Linux. Las capas del campus se entregan al SDK como GeoJSON y el catálogo se consulta mediante el ViewModel de Riverpod.
+- **Mapa:** `mapbox_maps_flutter` 3.36.0, como único renderizador. Las capas del campus se entregan al SDK como GeoJSON y el catálogo se consulta mediante el ViewModel de Riverpod.
 
 ## Requisitos
 
 - Flutter 3.47 y Dart 3.13 como mínimos de las dependencias fijadas. Esta fase se verificó con Flutter 3.50.0 y Dart 3.14.0.
 - Android API 21 como mínimo del SDK de Mapbox. Gradle usa el mínimo de Flutter y el manifiesto ya concede acceso a Internet.
 - iOS requiere macOS con Xcode para compilar. El proyecto generado usa iOS 15 y Swift Package Manager.
-- Web requiere un navegador con WebGL 2. El plugin carga Mapbox GL JS automáticamente.
 - [Requisitos oficiales de Mapbox para Flutter](https://docs.mapbox.com/flutter/maps/api/latest/).
 - Proyecto de Supabase con las tablas y políticas del repositorio.
 
@@ -74,12 +74,12 @@ lib/
    ```env
    SUPABASE_URL=https://<proyecto>.supabase.co
    SUPABASE_ANON_KEY=<clave anon pública>
-   MAPBOX_ACCESS_TOKEN=<token público pk. para Android, iOS y Web>
+   MAPBOX_ACCESS_TOKEN=<token público pk.>
    ```
 
 3. Mantén `config.env` fuera del repositorio. El archivo se empaqueta como asset y su contenido queda accesible al cliente. Incluye solo la clave **anon** de Supabase y el token público de Mapbox.
 
-El parámetro `--dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"` tiene prioridad sobre el valor del archivo. El buscador permanece disponible cuando falta el token. Linux puede mostrar OpenStreetMap sin token.
+El parámetro `--dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"` tiene prioridad sobre el valor del archivo. El buscador permanece disponible cuando falta el token.
 
 ## Datos geográficos
 
@@ -133,16 +133,33 @@ tipos_espacio 6 | edificios 4 | pisos 8 | espacios 27 | nodos 6 | aristas 30
 ```bash
 flutter pub get
 flutter emulators --launch micro_ai
+flutter devices
 flutter run -d emulator-5554
-flutter run -d chrome
 ```
 
 Para comprobar el análisis y las pruebas:
 
 ```bash
-dart analyze lib
+flutter analyze
 flutter test
+flutter build apk --debug
+python3 tools/kml_a_geojson.py --check
 ```
+
+En macOS con Xcode, usa `flutter build ios --simulator` para verificar la compilación iOS.
+
+## Preparación offline y rutas
+
+`RoutingService` recibe un origen GPS reciente o un acceso exterior confirmado
+de un edificio. El destino de catálogo se mantiene separado del punto de
+llegada. La geometría calculada alimentará la capa de ruta de Mapbox. Mapas
+descargables, catálogo SQLite y routing offline se validarán por separado.
+
+Para evaluar FTS5 con SQLite del dispositivo, ejecuta
+`CREATE VIRTUAL TABLE temp.fts_probe USING fts5(texto, tokenize='unicode61 remove_diacritics 2')`
+en Android e iOS. La compilación de SQLite determina si dispone del módulo.
+Comprueba el tamaño del índice y las coincidencias por prefijo y fragmento
+con datos representativos. [Documentación de SQLite FTS5](https://www.sqlite.org/fts5.html)
 
 ## Solución de problemas
 
@@ -165,7 +182,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA navegacion TO anon, authenticated;
 ### El mapa no muestra edificios
 
 - Revisa que `catalogo.edificios` tenga coordenadas `lat`/`lng`.
-- Pulsa el botón de refrescar en la barra superior.
+- Si falla la consulta, pulsa **Reintentar catálogo**.
 - Confirma que los edificios tengan `activo = true`.
 
 ### La app abre pero el buscador está vacío
@@ -182,5 +199,4 @@ Ejecuta [`docs/datos-ampliados.sql`](docs/datos-ampliados.sql) para cargar los
 
 ## Créditos
 
-Proyecto académico de la Universidad Politécnica de Pachuca. Teselas del mapa:
-© OpenStreetMap contributors.
+Proyecto académico de la Universidad Politécnica de Pachuca. La atribución cartográfica se muestra en el mapa.

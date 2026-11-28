@@ -16,6 +16,14 @@
 
 ---
 
+## Mobile targets
+
+- Distribute Android and iOS only. Linux is used for development and geographic processing. Mapbox is the sole renderer.
+- Reuse existing `go_router` routes and Riverpod providers. Load real floors per building and fetch spaces on expansion. Keep `BusquedaRepository` independent of Supabase.
+- Request location in the foreground on user action. The building-origin picker requires no permission. Keep unverified entrances out of routing and use `RoutingService` for the future Valhalla adapter.
+- Preserve `docs/UPP.kml`, `assets/geo/` and the converter. Verify with `python3 tools/kml_a_geojson.py --check`.
+- Validate with `flutter build apk --debug` and `flutter emulators --launch micro_ai`. Validate iOS on macOS with Xcode.
+
 ## 🗄️ Database (Supabase)
 
 Eight SQL scripts must be executed **in order** from the Supabase SQL Editor:
@@ -24,7 +32,7 @@ Eight SQL scripts must be executed **in order** from the Supabase SQL Editor:
 2. `docs/datos-iniciales.sql` — types, 4 buildings, real floors, 6 perimeter nodes, 3 spaces
 3. `docs/ajustar-pisos.sql` — corrects buildings that already had 3 generic floors (idempotent)
 4. `docs/datos-ampliados.sql` — 24 example spaces (27 total); idempotent
-5. `docs/datos-navegacion.sql` — graph edges of the pedestrian perimeter
+5. `docs/datos-navegacion.sql` — legacy perimeter edges, excluded from routing
 6. `docs/exponer-esquemas.sql` — exposes `catalogo` and `navegacion` in PostgREST + read GRANTs
 7. `docs/rpc-campus.sql` — functions `buscar_espacios`, `espacio_detalle`, `resumen_campus`
 8. `docs/verificacion.sql` — read-only validation (counts, floors, duplicates, RPC)
@@ -54,7 +62,7 @@ lib/
 │   └── utils/      # etiquetas.dart: categoria, estado, nivel formatting
 ├── features/       # feature-first: mapa, busqueda, espacio, info
 │   ├── mapa/       # dominio, datasource Supabase, repository impl, viewmodel, screen
-│   ├── busqueda/   # buscador con debounce(350ms), chips, sugerencias
+│   ├── busqueda/   # buscador con debounce (275 ms), chips, sugerencias
 │   ├── espacio/    # ficha de detalle de un espacio
 │   └── info/       # información y privacidad
 └── main.dart       # entrypoint: WidgetsFlutterBinding → AppConfig.init → Supabase.init → ProviderScope
@@ -72,7 +80,7 @@ lib/
 
 | Goal | Command |
 |---|---|
-| Static analysis | `dart analyze lib` |
+| Static analysis | `flutter analyze` |
 | Run all unit tests | `flutter test` |
 | Specific test file | `flutter test test/<path>` |
 
@@ -83,7 +91,7 @@ lib/
 - Unit tests live under `test/` and use `flutter_test`
 - DTO tests verify `fromJson`/`toJson`/`toEntity`/`fromEntity` round-trips for `edificio` and `espacio_detalle`
 - `mensajeAmigableError` translates PostgREST codes (`PGRST106`, `42501`) into user-friendly messages + SQL file references
-- Tests assume Supabase is already configured (env vars + SQL scripts run)
+- Unit and widget tests override catalog providers and the location channel. Smoke tests use Supabase and a public Mapbox token.
 
 ---
 
@@ -93,14 +101,14 @@ lib/
 - **Level labels** in `etiquetas.dart`: DOC-2 uses `-1` for Sótano, `1` for Planta Baja/Intermedia, `2+` for upper floors.
 - **Error messages** reference `docs/` SQL files — agents should know the doc structure.
 - **Mapa buildings** must have `lat`/`lng` coordinates and `activo = true`; otherwise no pins appear.
-- **Search debounce** is 350 ms in the busqueda feature.
+- **Search debounce** is 275 ms in the busqueda feature.
 
 ---
 
 ## 📚 Related Sources (trust these over prose)
 
 - `README.md` — full app description, functionalies, campus structure, DB setup
-- `analysis_options.yaml` — analyzer config; `include: build/**, linux/**, android/**`
+- `analysis_options.yaml` — analyzer config; `exclude: build/**, android/**, ios/**`
 - `pubspec.yaml` + `pubspec.lock` — dependency exact versions
 - `config.env` (local only) and `.env.example` — env var source of truth
 - `docs/*.sql` — database schema and seed scripts (authoritative order)

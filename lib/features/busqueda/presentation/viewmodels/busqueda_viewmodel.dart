@@ -4,6 +4,7 @@ import 'package:potro_mapa/core/di/providers.dart';
 import 'package:potro_mapa/features/busqueda/data/datasources/supabase_busqueda_datasource.dart';
 import 'package:potro_mapa/features/busqueda/data/repositories/busqueda_repository_impl.dart';
 import 'package:potro_mapa/features/busqueda/domain/entities/resultado_busqueda.dart';
+import 'package:potro_mapa/features/busqueda/domain/repositories/busqueda_repository.dart';
 import 'package:potro_mapa/features/busqueda/domain/usecases/buscar_global.dart';
 import 'package:potro_mapa/features/busqueda/domain/usecases/obtener_sugerencias.dart';
 
@@ -14,14 +15,15 @@ const int kLimiteSugerencias = 30;
 const int kLimiteResultados = 50;
 
 /// Proveedor del datasource de búsqueda de Supabase.
-final supabaseBusquedaDataSourceProvider =
-    Provider<SupabaseBusquedaDataSource>((ref) {
-  final client = ref.watch(supabaseClientProvider);
-  return SupabaseBusquedaDataSource(client);
-});
+final supabaseBusquedaDataSourceProvider = Provider<SupabaseBusquedaDataSource>(
+  (ref) {
+    final client = ref.watch(supabaseClientProvider);
+    return SupabaseBusquedaDataSource(client);
+  },
+);
 
 /// Proveedor del repositorio de búsqueda.
-final busquedaRepositoryProvider = Provider<BusquedaRepositoryImpl>((ref) {
+final busquedaRepositoryProvider = Provider<BusquedaRepository>((ref) {
   final dataSource = ref.watch(supabaseBusquedaDataSourceProvider);
   return BusquedaRepositoryImpl(dataSource);
 });
@@ -47,7 +49,7 @@ final obtenerSugerenciasProvider = Provider<ObtenerSugerencias>((ref) {
 ///
 /// `build()` carga las primeras sugerencias para que la pantalla nunca
 /// arranque vacía.
-class BusquedaViewModel extends AsyncNotifier<List<ResultadoBusqueda>> {
+class BusquedaViewModel extends Notifier<AsyncValue<List<ResultadoBusqueda>>> {
   String _termino = '';
   final Set<String> _categorias = <String>{};
 
@@ -65,10 +67,11 @@ class BusquedaViewModel extends AsyncNotifier<List<ResultadoBusqueda>> {
   bool get hayFiltros => _categorias.isNotEmpty;
 
   @override
-  Future<List<ResultadoBusqueda>> build() async {
-    _termino = '';
-    _categorias.clear();
-    return _consultar(limite: kLimiteSugerencias);
+  AsyncValue<List<ResultadoBusqueda>> build() {
+    Future.microtask(() {
+      if (ref.mounted && _solicitud == 0) return _ejecutar();
+    });
+    return const AsyncValue.loading();
   }
 
   /// Ejecuta la búsqueda para [termino] conservando los filtros activos.
@@ -96,8 +99,8 @@ class BusquedaViewModel extends AsyncNotifier<List<ResultadoBusqueda>> {
         .where((categoria) => categoria.isNotEmpty)
         .toSet();
 
-    final sinCambios = nuevas.length == _categorias.length &&
-        nuevas.containsAll(_categorias);
+    final sinCambios =
+        nuevas.length == _categorias.length && nuevas.containsAll(_categorias);
     if (sinCambios) return;
 
     _categorias
@@ -124,7 +127,7 @@ class BusquedaViewModel extends AsyncNotifier<List<ResultadoBusqueda>> {
 
   /// Repite la última consulta mostrando el indicador de carga completo.
   Future<void> recargar() async {
-    await _ejecutar(conservarAnteriores: false);
+    await _ejecutar();
   }
 
   /// Consulta al repositorio combinando término + categorías.
@@ -138,27 +141,20 @@ class BusquedaViewModel extends AsyncNotifier<List<ResultadoBusqueda>> {
 
   /// Lanza la consulta actual y actualiza el estado, ignorando respuestas
   /// obsoletas si mientras tanto se disparó otra búsqueda.
-  Future<void> _ejecutar({bool conservarAnteriores = true}) async {
+  Future<void> _ejecutar() async {
     final solicitud = ++_solicitud;
     final limite = (_termino.isEmpty && _categorias.isEmpty)
         ? kLimiteSugerencias
         : kLimiteResultados;
 
-    // Al escribir o cambiar filtros se conservan los resultados previos para
-    // evitar parpadeos; el primer arranque y "Reintentar" muestran carga plena.
-    if (conservarAnteriores && state.hasValue) {
-      // Los resultados anteriores siguen visibles hasta que llegue la
-      // respuesta nueva, así que no se emite un estado de carga.
-    } else {
-      state = const AsyncValue.loading();
-    }
+    state = const AsyncValue.loading();
 
     try {
       final resultados = await _consultar(limite: limite);
-      if (solicitud != _solicitud) return;
+      if (!ref.mounted || solicitud != _solicitud) return;
       state = AsyncValue.data(resultados);
     } catch (error, stackTrace) {
-      if (solicitud != _solicitud) return;
+      if (!ref.mounted || solicitud != _solicitud) return;
       state = AsyncValue.error(error, stackTrace);
     }
   }
@@ -166,6 +162,29 @@ class BusquedaViewModel extends AsyncNotifier<List<ResultadoBusqueda>> {
 
 /// Proveedor del ViewModel de búsqueda.
 final busquedaViewModelProvider =
-    AsyncNotifierProvider<BusquedaViewModel, List<ResultadoBusqueda>>(
-  BusquedaViewModel.new,
-);
+    NotifierProvider<BusquedaViewModel, AsyncValue<List<ResultadoBusqueda>>>(
+      BusquedaViewModel.new,
+    );
+
+/// Carga de espacios por piso o búsqueda acotada a un edificio.
+final espaciosCatalogoProvider = FutureProvider.autoDispose
+    .family<
+      List<ResultadoBusqueda>,
+      ({
+        String? edificioId,
+        String? pisoId,
+        String termino,
+        int limite,
+        int desplazamiento,
+      })
+    >(
+      (ref, criterios) => ref
+          .watch(busquedaRepositoryProvider)
+          .buscarEspacios(
+            criterios.termino,
+            edificioId: criterios.edificioId,
+            pisoId: criterios.pisoId,
+            limite: criterios.limite,
+            desplazamiento: criterios.desplazamiento,
+          ),
+    );

@@ -16,7 +16,7 @@ class SupabaseCatalogoDataSource {
     final response = await _client
         .schema('catalogo')
         .from('edificios')
-        .select('id, nombre, codigo, coordenadas, activo, tipo_edificio')
+        .select()
         .eq('activo', true)
         .order('nombre', ascending: true);
 

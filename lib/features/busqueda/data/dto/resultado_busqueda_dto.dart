@@ -5,6 +5,9 @@
 /// dominio [ResultadoBusqueda].
 class ResultadoBusquedaDTO {
   final String id;
+  final String? edificioId;
+  final String? pisoNombre;
+  final String? espacioPadreId;
   final String nombre;
   final String tipo;
   final String edificio;
@@ -14,6 +17,9 @@ class ResultadoBusquedaDTO {
 
   const ResultadoBusquedaDTO({
     required this.id,
+    this.edificioId,
+    this.pisoNombre,
+    this.espacioPadreId,
     required this.nombre,
     required this.tipo,
     required this.edificio,
@@ -30,6 +36,13 @@ class ResultadoBusquedaDTO {
 
     return ResultadoBusquedaDTO(
       id: json['id'] as String? ?? '',
+      edificioId:
+          (edificios is Map ? edificios['id'] : null) as String? ??
+          json['edificio_id'] as String?,
+      pisoNombre:
+          (pisos is Map ? pisos['nombre'] : null) as String? ??
+          json['piso_nombre'] as String?,
+      espacioPadreId: json['espacio_padre_id'] as String?,
       nombre: json['nombre'] as String? ?? '',
       tipo: (tipos is Map && tipos['nombre'] != null)
           ? tipos['nombre'] as String
@@ -53,6 +66,9 @@ class ResultadoBusquedaDTO {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      if (edificioId != null) 'edificio_id': edificioId,
+      if (pisoNombre != null) 'piso_nombre': pisoNombre,
+      if (espacioPadreId != null) 'espacio_padre_id': espacioPadreId,
       'nombre': nombre,
       'tipo': tipo,
       'edificio': edificio,

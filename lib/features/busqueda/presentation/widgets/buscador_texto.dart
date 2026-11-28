@@ -6,7 +6,7 @@ import 'package:potro_mapa/core/tema/tema.dart';
 
 /// Campo de texto para buscar espacios.
 ///
-/// Aplica un pequeño retardo (350 ms) antes de notificar cada cambio, para no
+/// Aplica un pequeño retardo (275 ms) antes de notificar cada cambio, para no
 /// lanzar una consulta por cada tecla. El botón de limpiar restablece el texto
 /// y notifica una búsqueda vacía.
 class BuscadorTexto extends StatefulWidget {
@@ -18,12 +18,14 @@ class BuscadorTexto extends StatefulWidget {
 
   /// Retardo del debounce.
   final Duration retardo;
+  final String etiqueta;
 
   const BuscadorTexto({
     super.key,
     required this.onChanged,
     this.onSubmitted,
-    this.retardo = const Duration(milliseconds: 350),
+    this.etiqueta = 'Aulas, edificios y profesores',
+    this.retardo = const Duration(milliseconds: 275),
   });
 
   @override
@@ -51,7 +53,7 @@ class _BuscadorTextoState extends State<BuscadorTexto> {
 
   void _enviar(String texto) {
     _temporizador?.cancel();
-    widget.onSubmitted?.call(texto.trim());
+    (widget.onSubmitted ?? widget.onChanged)(texto.trim());
   }
 
   void _limpiar() {
@@ -74,7 +76,7 @@ class _BuscadorTextoState extends State<BuscadorTexto> {
       },
       onSubmitted: _enviar,
       decoration: InputDecoration(
-        hintText: 'Buscar aulas, laboratorios, biblioteca…',
+        labelText: widget.etiqueta,
         prefixIcon: const Icon(Icons.search, color: gris),
         suffixIcon: tieneTexto
             ? IconButton(

@@ -16,8 +16,7 @@ const List<String> kCategoriasEspacio = [
 ];
 
 /// Normaliza una categoría para compararla con las claves de la base.
-String normalizarCategoria(String categoria) =>
-    categoria.trim().toLowerCase();
+String normalizarCategoria(String categoria) => categoria.trim().toLowerCase();
 
 /// Devuelve una etiqueta legible en español para [categoria].
 String etiquetaCategoria(String categoria) {
@@ -35,6 +34,10 @@ String etiquetaCategoria(String categoria) {
       return 'Sanitario';
     case 'oficina':
       return 'Oficina';
+    case 'cubiculo':
+      return 'Cubículo';
+    case 'edificio':
+      return 'Edificio';
     case '':
       return 'Sin categoría';
     default:
@@ -59,6 +62,10 @@ IconData iconoCategoria(String categoria) {
       return Icons.wc;
     case 'oficina':
       return Icons.business;
+    case 'cubiculo':
+      return Icons.person_outline;
+    case 'edificio':
+      return Icons.apartment_outlined;
     default:
       return Icons.room;
   }

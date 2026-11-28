@@ -2,6 +2,9 @@
 class ResultadoBusqueda {
   /// Identificador único del espacio.
   final String id;
+  final String? edificioId;
+  final String? pisoNombre;
+  final String? espacioPadreId;
 
   /// Nombre del espacio.
   final String nombre;
@@ -23,6 +26,9 @@ class ResultadoBusqueda {
 
   const ResultadoBusqueda({
     required this.id,
+    this.edificioId,
+    this.pisoNombre,
+    this.espacioPadreId,
     required this.nombre,
     required this.tipo,
     required this.edificio,
@@ -36,6 +42,9 @@ class ResultadoBusqueda {
     final distancia = dto['distancia'];
     return ResultadoBusqueda(
       id: dto['id'] as String? ?? '',
+      edificioId: dto['edificio_id'] as String?,
+      pisoNombre: dto['piso_nombre'] as String?,
+      espacioPadreId: dto['espacio_padre_id'] as String?,
       nombre: dto['nombre'] as String? ?? '',
       tipo: dto['tipo'] as String? ?? '',
       edificio: dto['edificio'] as String? ?? '',
@@ -44,8 +53,8 @@ class ResultadoBusqueda {
       distancia: distancia == null
           ? null
           : (distancia is num
-              ? distancia.toDouble()
-              : double.tryParse(distancia.toString())),
+                ? distancia.toDouble()
+                : double.tryParse(distancia.toString())),
     );
   }
 

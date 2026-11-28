@@ -8,48 +8,24 @@ import 'package:potro_mapa/core/utils/etiquetas.dart';
 import 'package:potro_mapa/features/espacio/domain/entities/espacio_detalle.dart';
 import 'package:potro_mapa/features/espacio/presentation/viewmodels/espacio_viewmodel.dart';
 
+import '../../../mapa/presentation/widgets/preparar_destino.dart';
+
 /// Pantalla de detalle de un espacio del campus UPP.
 ///
 /// Carga el espacio una sola vez por identificador (o cuando cambia [id]) y
 /// muestra su ubicación, tipo, capacidad, estado y descripción. Incluye
 /// acciones para ubicarlo en el mapa y reportar información incorrecta.
-class EspacioDetalleScreen extends ConsumerStatefulWidget {
-  /// Identificador del espacio a mostrar.
+class EspacioDetalleScreen extends ConsumerWidget {
+  const EspacioDetalleScreen({super.key, required this.id, this.cubiculoId});
+
   final String id;
-
-  const EspacioDetalleScreen({required this.id, super.key});
-
-  @override
-  ConsumerState<EspacioDetalleScreen> createState() =>
-      _EspacioDetalleScreenState();
-}
-
-class _EspacioDetalleScreenState extends ConsumerState<EspacioDetalleScreen> {
-  @override
-  void initState() {
-    super.initState();
-    // Se difiere al primer frame para no modificar el estado durante build.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref.read(espacioViewModelProvider.notifier).cargarEspacio(widget.id);
-    });
-  }
+  final String? cubiculoId;
 
   @override
-  void didUpdateWidget(covariant EspacioDetalleScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id) {
-      ref.read(espacioViewModelProvider.notifier).cargarEspacio(widget.id);
-    }
-  }
-
-  void _recargar() {
-    ref.read(espacioViewModelProvider.notifier).cargarEspacio(widget.id);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final estado = ref.watch(espacioViewModelProvider);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = detalleEspacioProvider(id);
+    final estado = ref.watch(provider);
+    void recargar() => ref.invalidate(provider);
     final nombre = estado.value?.nombre;
 
     return Scaffold(
@@ -65,21 +41,20 @@ class _EspacioDetalleScreenState extends ConsumerState<EspacioDetalleScreen> {
           IconButton(
             tooltip: 'Recargar',
             icon: const Icon(Icons.refresh),
-            onPressed: _recargar,
+            onPressed: recargar,
           ),
         ],
       ),
       body: estado.when(
         skipLoadingOnRefresh: true,
         data: (espacio) => espacio == null
-            ? _NoEncontrado(id: widget.id)
-            : _Contenido(espacio: espacio),
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: moradoUpp),
-        ),
+            ? _NoEncontrado(id: id)
+            : _Contenido(espacio: espacio, cubiculoId: cubiculoId),
+        loading: () =>
+            const Center(child: CircularProgressIndicator(color: moradoUpp)),
         error: (error, _) => _EstadoError(
           mensaje: mensajeAmigableError(error),
-          onReintentar: _recargar,
+          onReintentar: recargar,
         ),
       ),
     );
@@ -87,26 +62,33 @@ class _EspacioDetalleScreenState extends ConsumerState<EspacioDetalleScreen> {
 }
 
 /// Contenido principal de la ficha de espacio.
-class _Contenido extends StatelessWidget {
+class _Contenido extends ConsumerWidget {
   final EspacioDetalle espacio;
 
-  const _Contenido({required this.espacio});
+  const _Contenido({required this.espacio, this.cubiculoId});
+
+  final String? cubiculoId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final color = colorCategoria(espacio.categoria);
     final categoria = espacio.categoria.isEmpty
         ? espacio.tipo
         : etiquetaCategoria(espacio.categoria);
 
+    final cubiculos = cubiculoId != null || espacio.categoria == 'oficina'
+        ? ref.watch(cubiculosEspacioProvider(espacio.id))
+        : null;
+    final seleccionado = cubiculos?.value
+        ?.where((c) => c.id == cubiculoId)
+        .firstOrNull;
+    final tituloDestino = seleccionado == null
+        ? espacio.nombre
+        : '${seleccionado.nombreOcupante} · Cubículo ${seleccionado.numeroCubiculo}';
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        _Cabecera(
-          espacio: espacio,
-          color: color,
-          categoria: categoria,
-        ),
+        _Cabecera(espacio: espacio, color: color, categoria: categoria),
         const SizedBox(height: 16),
         _BloqueUbicacion(espacio: espacio),
         const SizedBox(height: 16),
@@ -119,7 +101,40 @@ class _Contenido extends StatelessWidget {
           _BloqueAccesos(accesos: espacio.accesos!),
           const SizedBox(height: 16),
         ],
-        _Acciones(espacio: espacio),
+        if (cubiculos != null)
+          cubiculos.when(
+            data: (lista) => lista.isEmpty
+                ? const SizedBox.shrink()
+                : _Tarjeta(
+                    titulo: 'Cubículos',
+                    icono: Icons.person_outline,
+                    children: [
+                      for (final cubiculo in lista)
+                        ListTile(
+                          selected: cubiculo.id == cubiculoId,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(cubiculo.nombreOcupante),
+                          subtitle: Text('Cubículo ${cubiculo.numeroCubiculo}'),
+                          onTap: () => context.replace(
+                            Uri(
+                              path: '/espacio/${espacio.id}',
+                              queryParameters: {'cubiculo': cubiculo.id},
+                            ).toString(),
+                          ),
+                        ),
+                    ],
+                  ),
+            loading: () => const LinearProgressIndicator(),
+            error: (error, _) => ListTile(
+              title: Text(mensajeAmigableError(error)),
+              trailing: TextButton(
+                onPressed: () =>
+                    ref.invalidate(cubiculosEspacioProvider(espacio.id)),
+                child: const Text('Reintentar'),
+              ),
+            ),
+          ),
+        _Acciones(espacio: espacio, tituloDestino: tituloDestino),
       ],
     );
   }
@@ -187,7 +202,7 @@ class _Cabecera extends StatelessWidget {
                     const SizedBox(height: 5),
                     Text(
                       categoria,
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: doradoUpp,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -206,12 +221,14 @@ class _Cabecera extends StatelessWidget {
             children: [
               _Etiqueta(
                 icono: Icons.location_city,
-                texto: espacio.edificio.isEmpty ? 'Sin edificio' : espacio.edificio,
+                texto: espacio.edificio.isEmpty
+                    ? 'Sin edificio'
+                    : espacio.edificio,
                 color: fondo,
               ),
               _Etiqueta(
                 icono: Icons.layers_outlined,
-                texto: etiquetaNivel(espacio.piso),
+                texto: espacio.pisoNombre ?? etiquetaNivel(espacio.piso),
                 color: fondo,
               ),
               _Etiqueta(
@@ -256,11 +273,7 @@ class _Etiqueta extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icono,
-            size: icono == Icons.circle ? 9 : 15,
-            color: fondo,
-          ),
+          Icon(icono, size: icono == Icons.circle ? 9 : 15, color: fondo),
           const SizedBox(width: 6),
           Text(
             texto,
@@ -296,7 +309,7 @@ class _BloqueUbicacion extends StatelessWidget {
         _dato(
           icono: Icons.stairs_outlined,
           etiqueta: 'Nivel',
-          valor: etiquetaNivel(espacio.piso),
+          valor: espacio.pisoNombre ?? etiquetaNivel(espacio.piso),
         ),
         _dato(
           icono: Icons.groups_outlined,
@@ -361,11 +374,7 @@ class _BloqueDescripcion extends StatelessWidget {
       children: [
         Text(
           descripcion,
-          style: const TextStyle(
-            color: tinta,
-            fontSize: 14,
-            height: 1.5,
-          ),
+          style: const TextStyle(color: tinta, fontSize: 14, height: 1.5),
         ),
       ],
     );
@@ -381,16 +390,12 @@ class _BloqueAccesos extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Tarjeta(
-      titulo: 'Cómo llegar',
+      titulo: 'Indicaciones interiores',
       icono: Icons.signpost_outlined,
       children: [
         Text(
           accesos,
-          style: const TextStyle(
-            color: tinta,
-            fontSize: 14,
-            height: 1.5,
-          ),
+          style: const TextStyle(color: tinta, fontSize: 14, height: 1.5),
         ),
       ],
     );
@@ -401,7 +406,9 @@ class _BloqueAccesos extends StatelessWidget {
 class _Acciones extends StatelessWidget {
   final EspacioDetalle espacio;
 
-  const _Acciones({required this.espacio});
+  const _Acciones({required this.espacio, required this.tituloDestino});
+
+  final String tituloDestino;
 
   @override
   Widget build(BuildContext context) {
@@ -415,9 +422,33 @@ class _Acciones extends StatelessWidget {
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: () => context.go('/mapa'),
+            onPressed: () => context.go(
+              Uri(
+                path: '/mapa',
+                queryParameters: espacio.edificioId == null
+                    ? null
+                    : {'edificio': espacio.edificioId!},
+              ).toString(),
+            ),
           ),
         ),
+        if (espacio.edificioId case final id?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: FilledButton.tonalIcon(
+              onPressed: () => mostrarPreparacionRuta(context, (
+                edificioId: id,
+                nombre: '$tituloDestino · ${espacio.edificio}',
+                espacioId: espacio.id,
+                piso:
+                    espacio.pisoNombre ??
+                    (espacio.piso == null ? null : etiquetaNivel(espacio.piso)),
+                indicaciones: espacio.accesos,
+              )),
+              icon: const Icon(Icons.directions_walk),
+              label: const Text('Cómo llegar'),
+            ),
+          ),
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
@@ -539,10 +570,7 @@ class _FormularioReporteState extends State<_FormularioReporte> {
                 value: 'Ubicación equivocada',
                 child: Text('Ubicación equivocada'),
               ),
-              DropdownMenuItem(
-                value: 'Otro',
-                child: Text('Otro'),
-              ),
+              DropdownMenuItem(value: 'Otro', child: Text('Otro')),
             ],
             onChanged: (valor) {
               if (valor != null) setState(() => _motivo = valor);

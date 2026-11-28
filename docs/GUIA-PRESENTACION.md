@@ -40,7 +40,7 @@ decisiones técnicas y responder las preguntas más probables.
 ### 2.1 Apertura (30 s)
 
 > «Potro Mapa es una aplicación Flutter para localizar edificios y espacios de
-> la UPP. Usa Supabase como backend y OpenStreetMap para el mapa. La paleta y
+> la UPP. Usa Supabase como backend y Mapbox para el mapa. La paleta y
 > los componentes siguen la identidad institucional.»
 
 Muestra la pantalla del mapa.
@@ -52,7 +52,7 @@ Muestra la pantalla del mapa.
 2. Toca el pin de **DOC‑1**. El mapa se centra y se abre el panel de niveles.
 3. Muestra que DOC‑1 y BIB‑01 tienen **2 niveles**; DOC‑2 tiene **3**:
    Sótano, Planta Intermedia y Segundo Piso.
-4. Usa los botones **+**, **−** y **mi ubicación** para recentrar el campus.
+4. Usa los botones **+**, **−** y **Centrar campus** para ajustar la cámara.
 5. Desliza el carrusel inferior y selecciona **BIB‑01**.
 
 Frase clave:
@@ -63,18 +63,16 @@ Frase clave:
 ### 2.3 Búsqueda (1.5 min)
 
 1. Pasa a la pestaña **Buscar**.
-2. Escribe `aula`. Explica el **debounce de 350 ms**: la consulta se lanza
+2. Escribe `aula`. Explica el **debounce de 275 ms**: la consulta se lanza
    cuando el usuario deja de escribir, no en cada tecla.
 3. Activa el chip **Laboratorio**. Muestra que el texto y el filtro se combinan
    en una sola consulta.
-4. Limpia con el botón **Limpiar** y prueba `cafetería`.
+4. Limpia con **Limpiar búsqueda** y prueba `cafetería`.
 5. Abre un resultado.
 
 Frase clave:
 
-> «La categoría vive en `tipos_espacio`, no en `espacios`. El datasource
-> resuelve primero los tipos de la categoría y luego filtra por `tipo_id`; por
-> eso los chips y el texto no se pisan.»
+> «Los filtros se aplican a los tipos de espacio y se combinan con el término escrito.»
 
 ### 2.4 Ficha de espacio (1.5 min)
 
@@ -104,7 +102,7 @@ Frase clave:
 |---|---|
 | Backend | Supabase/PostgreSQL con tres esquemas: `catalogo`, `navegacion`, `plataforma`. |
 | Seguridad | RLS de lectura pública solo para registros activos; la app usa la clave `anon`. |
-| Mapas | `flutter_map` 8 + teselas de OpenStreetMap; sin costo de API. |
+| Mapas | SDK oficial de Mapbox en Android e iOS. |
 | Perímetro | Vértices A–F extraídos de `docs/UPP.kml`, cerrados para formar el polígono. |
 | Estado | Riverpod 3 con `AsyncNotifier`; los resultados se protegen contra respuestas obsoletas con un contador de solicitud. |
 | Navegación | `StatefulShellRoute.indexedStack` conserva el estado de Mapa, Buscar e Info. |
@@ -113,14 +111,9 @@ Frase clave:
 
 ## 4. Preguntas frecuentes
 
-**¿Por qué no Google Maps?**
-`flutter_map` con OpenStreetMap evita depender de una clave de pago y permite
-dibujar el perímetro y los pines con control total del estilo institucional.
-
 **¿Cómo se calculan las rutas?**
-El esquema `navegacion` ya tiene nodos y aristas del perímetro con distancia
-haversine y tiempo peatonal. El cálculo paso a paso dentro de edificios queda
-como siguiente iteración; la app actual ya muestra la ubicación y los niveles.
+La app permite elegir origen y destino. El cálculo peatonal queda pendiente de
+la validación de accesos exteriores y de la integración de Valhalla.
 
 **¿Qué pasa si el usuario no tiene internet?**
 Las pantallas muestran un mensaje en español y un botón de reintento. El mapa

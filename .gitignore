@@ -43,3 +43,8 @@ build/
 .env.*.local
 config.env
 config.*.env
+
+# Fase 3A: extractos OSM, grafos Valhalla y artefactos de pruebas locales
+/routing/data/
+/tools/routing/__pycache__/
+/routing/tests/__pycache__/

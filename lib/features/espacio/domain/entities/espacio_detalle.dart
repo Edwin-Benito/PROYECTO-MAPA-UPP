@@ -4,6 +4,8 @@
 class EspacioDetalle {
   /// Identificador único del espacio.
   final String id;
+  final String? edificioId;
+  final String? pisoNombre;
 
   /// Nombre del espacio (ej. "Aula 201", "Biblioteca Central").
   final String nombre;
@@ -38,6 +40,8 @@ class EspacioDetalle {
 
   const EspacioDetalle({
     required this.id,
+    this.edificioId,
+    this.pisoNombre,
     required this.nombre,
     required this.tipo,
     required this.edificio,
@@ -52,6 +56,8 @@ class EspacioDetalle {
 
   /// Crea una copia de este espacio actualizando solo los campos indicados.
   EspacioDetalle copyWith({
+    String? edificioId,
+    String? pisoNombre,
     String? id,
     String? nombre,
     String? tipo,
@@ -72,12 +78,13 @@ class EspacioDetalle {
       categoria: categoria ?? this.categoria,
       edificio: edificio ?? this.edificio,
       piso: piso ?? this.piso,
+      edificioId: edificioId ?? this.edificioId,
+      pisoNombre: pisoNombre ?? this.pisoNombre,
       descripcion: descripcion ?? this.descripcion,
       capacidad: capacidad ?? this.capacidad,
       accesos: accesos ?? this.accesos,
       estado: estado ?? this.estado,
-      coordenadas:
-          clearCoordenadas ? null : (coordenadas ?? this.coordenadas),
+      coordenadas: clearCoordenadas ? null : (coordenadas ?? this.coordenadas),
     );
   }
 

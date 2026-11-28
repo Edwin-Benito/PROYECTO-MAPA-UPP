@@ -1,0 +1,159 @@
+# Motor peatonal · Fase 3A
+
+## Estado
+
+**Pendiente de validación con datos reales.** El entorno tenía Docker CLI 29.9.1,
+Python 3.14.4 y curl 8.18.0. La descarga de Geofabrik falló al resolver el
+dominio, Osmium CLI no estaba disponible y Docker rechazó el acceso a
+`/var/run/docker.sock`. Por estos bloqueos quedan pendientes el extracto real,
+el inventario OSM observado, las distancias a la red, la generación de tiles y
+las pruebas del servicio. Tamaño, cantidad de tiles y tiempos de construcción
+sin medir. Se aprobaron las pruebas locales de las herramientas con datos
+sintéticos y la verificación del conversor KML.
+
+El laboratorio fija **Valhalla 3.9.3** (lanzamiento del 17 de noviembre de 2026)
+por digest multiarquitectura. Genera y lee los tiles con esa misma imagen Linux
+(amd64/arm64). El perfil de prueba es `pedestrian` con opciones de acceso
+predeterminadas. El laboratorio prescinde de datos auxiliares de administración,
+husos horarios, elevación y tránsito. La ejecución y el empaquetado nativos
+para Android e iOS quedan pendientes. [Lanzamiento](https://github.com/valhalla/valhalla/releases/tag/3.9.3) · [Imagen oficial](https://github.com/valhalla/valhalla/pkgs/container/valhalla/1579648647?tag=3.9.3).
+
+## Región y procedencia
+
+El perímetro `09D9F59FCA3AD674BD20` (`CAMPUS`) tiene seis vértices. Se usó su
+envolvente WGS84 con un margen aproximado inicial de 1 km por lado para
+capturar accesos desde el exterior. El recorte es
+`-98.6967398,19.9683862,-98.6721974,19.9913719` (oeste, sur, este, norte),
+aprox. 2.57 × 2.56 km. Osmium conserva vías completas y completa relaciones
+de restricción seleccionadas, por lo que puede conservar referencias más allá
+del rectángulo. Antes de reducirlo, comprueba que incluya los cruces y
+continuidades que usan los peatones. [Estrategias de extracción de Osmium](https://docs.osmcode.org/osmium/latest/osmium-extract.html).
+
+La fuente de descarga es el PBF de México de Geofabrik. El archivo `latest`
+cambia. Para reproducir un grafo conserva el PBF exacto, la URL, la fecha de
+descarga UTC, la cabecera y el SHA-256. `prepare` registra estos datos y los
+datos de cabecera/conteo del extracto. La fecha de replicación de la cabecera,
+si está disponible, identifica el corte de OSM. Atribución **© OpenStreetMap
+contributors**, licencia **ODbL 1.0**. Conserva esa atribución también al
+distribuir los datos y revisa las obligaciones de la licencia. [Descarga de México](https://download.geofabrik.de/north-america/mexico.html) · [Licencia y atribución de OSM](https://www.openstreetmap.org/copyright).
+
+## Ejecución en la laptop
+
+Desde la raíz del repositorio, usa Bash, Python 3, curl, Osmium y un Docker
+local operativo. Si ya tienes Conda, puedes instalar Osmium en un entorno de
+usuario. Si Docker ya está instalado en modo rootless, usa su contexto.
+[Paquete de Osmium](https://anaconda.org/conda-forge/osmium-tool) · [Docker rootless](https://docs.docker.com/engine/security/rootless/).
+
+```bash
+# Solo si Osmium falta y Conda está disponible
+conda create -n potro-routing -c conda-forge osmium-tool=1.19.1
+conda activate potro-routing
+
+docker info
+osmium --version
+bash tools/routing/run.sh install
+bash tools/routing/run.sh download
+bash tools/routing/run.sh prepare
+bash tools/routing/run.sh build
+bash tools/routing/run.sh start
+bash tools/routing/run.sh test
+bash tools/routing/run.sh stop
+```
+
+`download` guarda el PBF nacional completo. `build` lee únicamente el
+extracto y trabaja en Docker sin red. `start` publica HTTP en
+`127.0.0.1:8002`. Usa `docker logs potro-valhalla` para revisar el arranque.
+Para regenerar conservando el anterior, define un directorio nuevo y prepara
+el mismo PBF o uno nuevo con procedencia conocida. Cada ejecución de `test`
+crea su propio subdirectorio. Se pueden cambiar `ROUTING_PORT` y
+`ROUTING_CONTAINER` al trabajar con varias sesiones.
+
+```bash
+export ROUTING_DATA_DIR="$PWD/routing/data/revision-2"
+OSM_SOURCE_URL=https://download.geofabrik.de/north-america/mexico-latest.osm.pbf \
+  bash tools/routing/run.sh prepare "$PWD/routing/data/mexico.osm.pbf"
+bash tools/routing/run.sh build
+```
+
+| Salida en `routing/data/` | Contenido |
+| --- | --- |
+| `extract/provenance.txt`, `source-header.json`, `extract-info.json` | Procedencia, versión de Osmium, fechas disponibles, SHA-256 y características del PBF |
+| `extract/coverage.json` y `coverage.geojson` | Inventario y capa para QGIS, con vías, barreras, extremos de vías, accesos y componentes candidatos |
+| `graph/build.log`, `graph/metrics.json` | Registro y medidas en bytes del extracto, archivos `.gph`, tar y tiempo de construcción de tiles |
+| `graph/tiles/` y `graph/tiles.tar` | Grafo desglosado y archivo indexado para el laboratorio |
+| `probes/run-*/` | Solicitudes, respuestas, geometrías y resumen por caso |
+
+## Accesos comprobados contra el KML
+
+El conversor confirmó 31 entidades, con los identificadores y relaciones de
+las cuatro colecciones del repositorio. El KML contiene cero `LineString`.
+Los diez accesos caen dentro del perímetro y a 0.0–2.6 m del contorno de su
+edificio asociado en el KML. Esa distancia es horizontal y aproximada.
+El nivel de ocho puntos sigue sin constar. La distancia a caminos de OSM
+queda pendiente hasta ejecutar `prepare`. Ninguno tiene evidencia de acceso
+exterior continuo y todos siguen excluidos del routing de la aplicación.
+
+| ID KML | Edificio y acceso | Nivel | Longitud, latitud | m al contorno |
+| --- | --- | --- | --- | ---: |
+| `03259D9C5F433C3C3900` | DOC-1 · 2 | — | −98.6859739, 19.9788261 | 2.6 |
+| `0820DF5981433C3CD616` | DOC-1 · 1 | — | −98.6862652, 19.9787301 | 0.1 |
+| `0B18F69AFA433C3D6987` | DOC-1 · 3 | — | −98.6865659, 19.9788918 | 0.9 |
+| `041D7535DC433C3DFFB3` | DOC-2 · 1 | — | −98.6840136, 19.9809654 | 0.0 |
+| `016FBD72E1433C3E3B51` | DOC-2 · 2 | — | −98.6839007, 19.9812328 | 1.0 |
+| `00BD124694433C3F057C` | BIB-01 · 1 | — | −98.6838013, 19.9801337 | 1.4 |
+| `076CDFBE37433C3FB154` | BIB-01 · zona 1 | 2 | −98.6838216, 19.9804700 | 0.3 |
+| `05BBC663A9433C40A770` | BIB-01 · zona 2 | 2 | −98.6836256, 19.9803982 | 0.7 |
+| `023263CE98433C4251AB` | Cafetería 1 | — | −98.6846428, 19.9794185 | 0.9 |
+| `0C8F5E79D3433C43972E` | Cafetería 2 | — | −98.6866815, 19.9790044 | 0.6 |
+
+El informe compara la distancia geométrica a vías candidatas y a nodos
+`entrance` cartografiados. Sus componentes se basan en nodos OSM compartidos,
+sin resolver permisos, niveles o barreras. Al revisar la cobertura, localiza
+en QGIS los caminos y banquetas interrumpidos, las escaleras, las vías que
+cruzan el perímetro y los puntos donde una puerta cercana carece de conexión
+confirmada con la vía. Aún no hay evidencia para afirmar qué segmentos
+concretos faltan en OSM.
+
+Para el levantamiento, registra por cada puerta o tramo las coordenadas WGS84,
+precisión, fecha, nivel, evidencia, horario y restricciones. Recorre de forma
+continua la conexión entre cada acceso exterior candidato y la primera
+intersección existente, y desde las puertas del campus hasta las calles
+exteriores. Comprueba rejas, cruces de calle, rampas, escaleras y conexiones
+entre edificios. Conserva los registros por ID KML u OSM en metadatos aparte.
+Con evidencia revisada, edita una copia local del extracto en formato OSM,
+preserva nodos compartidos solo en cruces transitables y registra los cambios
+en un `.osc` compatible y versionado respecto a la fuente. Aplica los cambios
+con `osmium apply-changes BASE.osm.pbf CAMBIOS.osc -o REVISADO.osm.pbf`,
+valida referencias con `osmium check-refs REVISADO.osm.pbf` y reconstruye en
+otra revisión para comparar los informes. La publicación en OSM requiere
+autorización. [Aplicación local de cambios con Osmium](https://docs.osmcode.org/osmium/latest/osmium-apply-changes.html).
+
+## Contrato y pruebas del motor
+
+El banco envía `POST /route` con `locations: [{lat, lon, search_cutoff}, ...]`,
+`costing: "pedestrian"`, `units: "kilometers"`, `language: "es-ES"`. El corte
+de laboratorio es 50 m. En éxito, lee `trip.summary.length` en km y
+`trip.summary.time` en segundos, `trip.legs[].maneuvers[].instruction` y la
+geometría `trip.legs[].shape` Polyline6. Para Mapbox, se decodifica a
+`[longitud, latitud]`. Conserva el estado HTTP y `error_code` al gestionar
+fallos. `/locate` informa candidatos de correlación, mientras que los
+extremos de la ruta indican dónde empieza y acaba la geometría devuelta.
+[Route](https://valhalla.github.io/valhalla/api/route/api-reference/) · [Locate](https://valhalla.github.io/valhalla/api/locate/api-reference/) · [Polyline6](https://valhalla.github.io/valhalla/api/decoding/).
+
+Los casos cubren un control positivo derivado de la red, un GPS simulado en
+una vía exterior, DOC-1 acceso 1 como origen de edificio técnico y BIB-01
+acceso 1 como destino de ambos modos. Los negativos cubren un punto fuera del
+extracto, y cuando existen en los datos, un componente aislado y un tramo
+`foot=no` suficientemente alejado de vías candidatas. Se registra el ajuste de
+los extremos, la longitud aproximada fuera del perímetro y se intenta auditar
+los IDs OSM recorridos con `/trace_attributes`. Una traza incompleta queda
+marcada en el resumen. La longitud fuera del campus requiere revisión visual,
+especialmente en recorridos entre edificios. Los puntos de nivel 2 quedan
+fuera de las solicitudes de prueba. [Trace Attributes](https://valhalla.github.io/valhalla/api/map-matching/api-reference/).
+
+Antes de 3B, ejecuta el flujo con el PBF real y conserva métricas, respuestas
+y ruta de control. Contrasta las rutas técnicas, la cobertura y los accesos
+sobre el terreno. Valida al menos accesos exteriores continuos para los
+edificios que vayan a habilitarse. Conserva para fases posteriores el rediseño
+del selector, la conexión con `RoutingService` y Mapbox, y la prueba de
+ejecución offline nativa en cada plataforma.

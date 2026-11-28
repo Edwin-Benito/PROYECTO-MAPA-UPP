@@ -39,7 +39,7 @@ class PrivacidadScreen extends StatelessWidget {
               'El contenido del campus (edificios, niveles, espacios y puntos '
               'de perímetro) proviene de los datos del KML institucional y se '
               'consulta desde Supabase. Esta información es de carácter '
-              'descriptivo y no incluye datos personales.',
+              'descriptivo y puede incluir nombres de ocupantes publicados en el catálogo.',
               style: TextStyle(color: gris, fontSize: 13, height: 1.45),
             ),
           ),
@@ -56,10 +56,20 @@ class PrivacidadScreen extends StatelessWidget {
           ),
           SizedBox(height: 12),
           TarjetaInfo(
+            titulo: 'Ubicación del dispositivo',
+            icono: Icons.my_location,
+            child: Text(
+              'Potro Mapa solicita una posición puntual cuando pulsas Mi ubicación. '
+              'La usa en pantalla o para elegir un origen y no guarda un historial.',
+              style: TextStyle(color: gris, fontSize: 13, height: 1.45),
+            ),
+          ),
+          SizedBox(height: 12),
+          TarjetaInfo(
             titulo: 'Servicios de terceros',
             icono: Icons.cloud_outlined,
             child: Text(
-              'La app utiliza servicios de mapas (Mapbox y OpenStreetMap) para '
+              'La app utiliza servicios de mapas (Mapbox) para '
               'mostrar el plano del campus y Supabase para almacenar y '
               'consultar el catálogo de espacios. Dichos servicios pueden '
               'registrar datos técnicos de conexión conforme a sus propias '

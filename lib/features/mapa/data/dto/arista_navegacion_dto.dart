@@ -1,9 +1,9 @@
+import 'package:potro_mapa/features/mapa/domain/entities/arista_navegacion.dart';
+
 /// DTO (Data Transfer Object) para una arista de navegación.
 ///
 /// Traduce entre la representación JSON de Supabase y la entidad de dominio
 /// [AristaNavegacion].
-import 'package:potro_mapa/features/mapa/domain/entities/arista_navegacion.dart';
-
 class AristaNavegacionDTO {
   final String id;
   final String nodoOrigen;

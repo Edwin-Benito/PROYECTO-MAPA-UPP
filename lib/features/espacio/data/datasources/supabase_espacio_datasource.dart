@@ -19,8 +19,8 @@ class SupabaseEspacioDataSource {
         .schema('catalogo')
         .from('espacios')
         .select(
-          'id, nombre, descripcion, capacidad, estado_espacio, coordenadas, '
-          'pisos(numero, edificios(nombre)), tipos_espacio(nombre, categoria)',
+          '*, '
+          'pisos(numero, nombre, edificios(id, nombre)), tipos_espacio(nombre, categoria)',
         )
         .eq('id', espacioId)
         .limit(1);

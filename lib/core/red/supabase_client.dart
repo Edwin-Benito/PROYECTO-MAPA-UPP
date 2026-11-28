@@ -18,7 +18,7 @@ class SupabaseClient {
   static Future<void> init() async {
     await sb.Supabase.initialize(
       url: AppConfig.supabaseUrl,
-      anonKey: AppConfig.supabaseAnonKey,
+      publishableKey: AppConfig.supabaseAnonKey,
     );
   }
 

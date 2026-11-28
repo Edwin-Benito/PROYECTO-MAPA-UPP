@@ -1,9 +1,9 @@
+import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
+
 /// Data Transfer Object: Edificio.
 ///
 /// Traduce entre la representación JSON de Supabase y la entidad de dominio
 /// [Edificio].
-import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
-
 class EdificioDTO {
   final String id;
   final String nombre;

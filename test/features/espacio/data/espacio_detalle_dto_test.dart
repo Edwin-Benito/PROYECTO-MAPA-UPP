@@ -47,7 +47,7 @@ void main() {
     });
 
     test('convierte el DTO a entidad conservando el polígono', () {
-      final dto = EspacioDetalleDTO(
+      const dto = EspacioDetalleDTO(
         id: 'esp-002',
         nombre: 'Laboratorio de Redes',
         tipo: 'Laboratorio',
@@ -55,7 +55,7 @@ void main() {
         piso: -1,
         capacidad: 25,
         estado: 'disponible',
-        coordenadas: const {
+        coordenadas: {
           'tipo': 'poligono',
           'coordenadas': [
             [-98.684175, 19.981329],

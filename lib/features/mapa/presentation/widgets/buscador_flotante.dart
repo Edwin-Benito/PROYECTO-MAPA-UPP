@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:potro_mapa/core/tema/tema.dart';
-
 /// Botón flotante que lleva a la pantalla de búsqueda de espacios.
 ///
 /// Cambia de rama con `go` (no `push`) para que la barra de navegación
@@ -12,11 +10,7 @@ class BuscadorFlotante extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FloatingActionButton.extended(
-      heroTag: 'buscar_espacios_fab',
-      backgroundColor: moradoUpp,
-      foregroundColor: fondo,
-      elevation: 4,
+    return FilledButton.icon(
       onPressed: () => context.go('/busqueda'),
       icon: const Icon(Icons.search),
       label: const Text(

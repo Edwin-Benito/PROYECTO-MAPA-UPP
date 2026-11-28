@@ -1,6 +1,6 @@
-/// Data Transfer Object: Plano.
 import 'package:potro_mapa/features/mapa/domain/entities/plano.dart';
 
+/// Data Transfer Object: Plano.
 class PlanoDTO {
   final String id;
   final String pisoId;

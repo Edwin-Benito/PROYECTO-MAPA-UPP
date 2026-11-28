@@ -6,6 +6,8 @@ import 'package:potro_mapa/features/espacio/domain/entities/espacio_detalle.dart
 /// [EspacioDetalle] de dominio.
 class EspacioDetalleDTO {
   final String id;
+  final String? edificioId;
+  final String? pisoNombre;
   final String nombre;
   final String tipo;
   final String categoria;
@@ -19,6 +21,8 @@ class EspacioDetalleDTO {
 
   const EspacioDetalleDTO({
     required this.id,
+    this.edificioId,
+    this.pisoNombre,
     required this.nombre,
     required this.tipo,
     required this.edificio,
@@ -43,6 +47,12 @@ class EspacioDetalleDTO {
 
     return EspacioDetalleDTO(
       id: json['id'] as String? ?? '',
+      edificioId:
+          (edificios is Map ? edificios['id'] : null) as String? ??
+          json['edificio_id'] as String?,
+      pisoNombre:
+          (pisos is Map ? pisos['nombre'] : null) as String? ??
+          json['piso_nombre'] as String?,
       nombre: json['nombre'] as String? ?? '',
       tipo: (tipos is Map && tipos['nombre'] != null)
           ? tipos['nombre'] as String
@@ -59,8 +69,8 @@ class EspacioDetalleDTO {
       descripcion: json['descripcion'] as String?,
       capacidad: (json['capacidad'] as num?)?.toInt(),
       accesos: json['accesos'] as String?,
-      estado: (json['estado_espacio'] ?? json['estado']) as String? ??
-          'disponible',
+      estado:
+          (json['estado_espacio'] ?? json['estado']) as String? ?? 'disponible',
       coordenadas: json['coordenadas'] != null
           ? Map<String, dynamic>.from(json['coordenadas'] as Map)
           : null,
@@ -71,6 +81,8 @@ class EspacioDetalleDTO {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      if (edificioId != null) 'edificio_id': edificioId,
+      if (pisoNombre != null) 'piso_nombre': pisoNombre,
       'nombre': nombre,
       'tipo': tipo,
       'categoria': categoria,
@@ -88,6 +100,8 @@ class EspacioDetalleDTO {
   EspacioDetalle toEntity() {
     return EspacioDetalle(
       id: id,
+      edificioId: edificioId,
+      pisoNombre: pisoNombre,
       nombre: nombre,
       tipo: tipo,
       categoria: categoria,

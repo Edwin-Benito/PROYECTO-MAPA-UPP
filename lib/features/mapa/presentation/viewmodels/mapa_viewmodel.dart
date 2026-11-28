@@ -10,31 +10,31 @@ import 'package:potro_mapa/features/mapa/domain/entities/arista_navegacion.dart'
 import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/nodo_navegacion.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/piso.dart';
-import 'package:potro_mapa/features/mapa/domain/entities/plano.dart';
+import 'package:potro_mapa/features/mapa/domain/repositories/catalogo_repository.dart';
 import 'package:potro_mapa/features/mapa/domain/usecases/obtener_aristas_navegacion.dart';
 import 'package:potro_mapa/features/mapa/domain/usecases/obtener_edificios.dart';
 import 'package:potro_mapa/features/mapa/domain/usecases/obtener_nodos_navegacion.dart';
 import 'package:potro_mapa/features/mapa/domain/usecases/obtener_pisos.dart';
-import 'package:potro_mapa/features/mapa/domain/usecases/obtener_plano.dart';
 
 // ============================================================================
 // Providers de inyección de dependencias de la feature mapa
 // ============================================================================
 
 /// DataSource de Supabase para el catálogo.
-final supabaseCatalogoDataSourceProvider =
-    Provider<SupabaseCatalogoDataSource>((ref) {
-  return SupabaseCatalogoDataSource(SupabaseClient.instance.client);
-});
+final supabaseCatalogoDataSourceProvider = Provider<SupabaseCatalogoDataSource>(
+  (ref) {
+    return SupabaseCatalogoDataSource(SupabaseClient.instance.client);
+  },
+);
 
 /// DataSource de Supabase para navegación.
 final supabaseNavegacionDataSourceProvider =
     Provider<SupabaseNavegacionDataSource>((ref) {
-  return SupabaseNavegacionDataSource(SupabaseClient.instance.client);
-});
+      return SupabaseNavegacionDataSource(SupabaseClient.instance.client);
+    });
 
 /// Repositorio de catálogo (implementación concreta).
-final catalogoRepositoryProvider = Provider<CatalogoRepositoryImpl>((ref) {
+final catalogoRepositoryProvider = Provider<CatalogoRepository>((ref) {
   final dataSource = ref.watch(supabaseCatalogoDataSourceProvider);
   return CatalogoRepositoryImpl(dataSource);
 });
@@ -55,51 +55,33 @@ final obtenerPisosUseCaseProvider = Provider<ObtenerPisos>((ref) {
   return ObtenerPisos(ref.read(catalogoRepositoryProvider));
 });
 
-/// Use case: obtener plano por piso.
-final obtenerPlanoUseCaseProvider = Provider<ObtenerPlano>((ref) {
-  return ObtenerPlano(ref.read(catalogoRepositoryProvider));
-});
-
 /// Use case: obtener nodos de navegación.
-final obtenerNodosNavegacionUseCaseProvider =
-    Provider<ObtenerNodosNavegacion>((ref) {
+final obtenerNodosNavegacionUseCaseProvider = Provider<ObtenerNodosNavegacion>((
+  ref,
+) {
   return ObtenerNodosNavegacion(ref.read(navegacionRepositoryProvider));
 });
 
 /// Use case: obtener aristas de navegación.
 final obtenerAristasNavegacionUseCaseProvider =
     Provider<ObtenerAristasNavegacion>((ref) {
-  return ObtenerAristasNavegacion(ref.read(navegacionRepositoryProvider));
-});
+      return ObtenerAristasNavegacion(ref.read(navegacionRepositoryProvider));
+    });
 
-/// ViewModel del mapa. Expone la lista de edificios como `AsyncValue` y
-/// métodos para seleccionar edificio, cargar pisos, cargar el plano y
-/// calcular rutas entre edificios.
+/// Catálogo del mapa. El cálculo legado se conserva aislado de la interfaz.
 final mapaViewModelProvider =
-    AsyncNotifierProvider<MapaViewModel, List<Edificio>>(
-  MapaViewModel.new,
-);
+    AsyncNotifierProvider<MapaViewModel, List<Edificio>>(MapaViewModel.new);
 
-/// ViewModel de la pantalla del mapa.
-///
-/// Extiende [Notifier] con estado [AsyncValue] de [List<Edificio>] y mantiene
-/// en memoria el edificio seleccionado, sus pisos, el plano activo y los datos
-/// de navegación (nodos, aristas y ruta calculada).
 class MapaViewModel extends AsyncNotifier<List<Edificio>> {
   ObtenerEdificios get _obtenerEdificios =>
       ref.read(obtenerEdificiosUseCaseProvider);
-  ObtenerPisos get _obtenerPisos => ref.read(obtenerPisosUseCaseProvider);
-  ObtenerPlano get _obtenerPlano => ref.read(obtenerPlanoUseCaseProvider);
   ObtenerNodosNavegacion get _obtenerNodosNavegacion =>
       ref.read(obtenerNodosNavegacionUseCaseProvider);
   ObtenerAristasNavegacion get _obtenerAristasNavegacion =>
       ref.read(obtenerAristasNavegacionUseCaseProvider);
+
   /// Caché de la última lista de edificios cargada.
   List<Edificio> _edificiosCache = [];
-
-  Edificio? _edificioSeleccionado;
-  List<Piso> _pisos = [];
-  Plano? _plano;
 
   /// Datos de navegación en memoria.
   List<NodoNavegacion> _nodos = [];
@@ -125,15 +107,6 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
 
   /// Error de la ruta (si hubo fallo al calcular).
   String? _errorRuta;
-
-  /// Edificio actualmente seleccionado, o `null`.
-  Edificio? get edificioSeleccionado => _edificioSeleccionado;
-
-  /// Pisos del edificio seleccionado.
-  List<Piso> get pisos => _pisos;
-
-  /// Plano del piso seleccionado, o `null`.
-  Plano? get plano => _plano;
 
   /// Nodos de navegación cargados.
   List<NodoNavegacion> get nodos => _nodos;
@@ -184,8 +157,9 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
   /// Carga los nodos y aristas de navegación desde Supabase.
   Future<void> _cargarNavegacion() async {
     final nodosResult = await AsyncValue.guard(() => _obtenerNodosNavegacion());
-    final aristasResult =
-        await AsyncValue.guard(() => _obtenerAristasNavegacion());
+    final aristasResult = await AsyncValue.guard(
+      () => _obtenerAristasNavegacion(),
+    );
 
     _nodos = nodosResult.value ?? [];
     _aristas = aristasResult.value ?? [];
@@ -201,37 +175,8 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
     }
   }
 
-  /// Selecciona un edificio y carga sus pisos.
-  Future<void> seleccionarEdificio(Edificio edificio) async {
-    _edificioSeleccionado = edificio;
-    _plano = null;
-    await cargarPisos(edificio.id);
-  }
-
-  /// Carga los pisos de un edificio y notifica a los oyentes.
-  Future<void> cargarPisos(String edificioId) async {
-    final result = await AsyncValue.guard(() => _obtenerPisos(edificioId));
-    _pisos = result.value ?? [];
-    _notificarCambioSecundario();
-  }
-
-  /// Carga el plano de un piso y notifica a los oyentes.
-  Future<void> cargarPlano(String pisoId) async {
-    final result = await AsyncValue.guard(() => _obtenerPlano(pisoId));
-    _plano = result.value;
-    _notificarCambioSecundario();
-  }
-
-  /// Limpia la selección actual (edificio, pisos y plano).
-  void limpiarSeleccion() {
-    _edificioSeleccionado = null;
-    _pisos = [];
-    _plano = null;
-    _notificarCambioSecundario();
-  }
-
   /// Vuelve a emitir el estado actual de edificios para forzar la
-  /// reconstrucción de la UI cuando cambian datos secundarios (pisos/plano).
+  /// reconstrucción de oyentes del estado de navegación legado.
   void _notificarCambioSecundario() {
     final edificios = _edificiosCache.isNotEmpty
         ? _edificiosCache
@@ -287,12 +232,17 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
 
     await _cargarNavegacion();
     final nodosOrigen = _nodos
-        .where((n) =>
-            n.edificioId == _edificioOrigenRuta!.id && n.tipoNodo == 'acceso')
+        .where(
+          (n) =>
+              n.edificioId == _edificioOrigenRuta!.id && n.tipoNodo == 'acceso',
+        )
         .toList(growable: false);
     final nodosDestino = _nodos
-        .where((n) =>
-            n.edificioId == _edificioDestinoRuta!.id && n.tipoNodo == 'acceso')
+        .where(
+          (n) =>
+              n.edificioId == _edificioDestinoRuta!.id &&
+              n.tipoNodo == 'acceso',
+        )
         .toList(growable: false);
     if (nodosOrigen.isEmpty || nodosDestino.isEmpty) {
       _ruta = [];
@@ -334,8 +284,9 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
 
     while (pendiente.isNotEmpty) {
       // Tomar el nodo con menor distancia
-      String actual =
-          pendiente.entries.reduce((a, b) => a.value < b.value ? a : b).key;
+      String actual = pendiente.entries
+          .reduce((a, b) => a.value < b.value ? a : b)
+          .key;
       pendiente.remove(actual);
 
       if (visitados.contains(actual)) continue;
@@ -417,3 +368,31 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
     return _ruta.map((n) => n.latLng).toList(growable: false);
   }
 }
+
+/// Edificios navegables en el catálogo, excluido el registro contenedor.
+final edificiosCampusProvider = Provider<AsyncValue<List<Edificio>>>((ref) {
+  return ref
+      .watch(mapaViewModelProvider)
+      .whenData(
+        (edificios) => List.unmodifiable(
+          edificios.where(
+            (e) => e.activo && e.codigo.toUpperCase() != 'CAMPUS',
+          ),
+        ),
+      );
+});
+
+final edificioSeleccionadoProvider =
+    NotifierProvider<SeleccionEdificio, String?>(SeleccionEdificio.new);
+
+class SeleccionEdificio extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void seleccionar(String id) => state = id;
+}
+
+final pisosEdificioProvider = FutureProvider.autoDispose
+    .family<List<Piso>, String>(
+      (ref, id) => ref.watch(obtenerPisosUseCaseProvider)(id),
+    );

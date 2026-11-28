@@ -36,7 +36,7 @@ class NodoNavegacion {
     this.accesible = true,
   });
 
-  /// Devuelve la coordenada como [LatLng] para usarla en flutter_map.
+  /// Devuelve la coordenada como [LatLng] para representarla en el mapa.
   LatLng get latLng => LatLng(lat, lng);
 
   @override
@@ -50,5 +50,6 @@ class NodoNavegacion {
   int get hashCode => id.hashCode;
 
   @override
-  String toString() => 'NodoNavegacion(id: $id, edificioId: $edificioId, lng: $lng, lat: $lat)';
+  String toString() =>
+      'NodoNavegacion(id: $id, edificioId: $edificioId, lng: $lng, lat: $lat)';
 }

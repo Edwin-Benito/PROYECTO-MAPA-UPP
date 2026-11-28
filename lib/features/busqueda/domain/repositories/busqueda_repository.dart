@@ -12,7 +12,10 @@ abstract class BusquedaRepository {
   Future<List<ResultadoBusqueda>> buscarEspacios(
     String termino, {
     List<String>? categorias,
-    int limite,
+    String? edificioId,
+    String? pisoId,
+    int desplazamiento = 0,
+    int limite = 50,
   });
 
   /// Obtiene todos los tipos de espacio disponibles (sugerencias).
