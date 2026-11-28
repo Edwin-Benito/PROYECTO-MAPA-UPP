@@ -1,15 +1,19 @@
-# Motor peatonal · Fase 3A
+# Motor peatonal · Fases 3A y 3B
 
 ## Estado
 
-**Pendiente de validación con datos reales.** El entorno tenía Docker CLI 29.9.1,
-Python 3.14.4 y curl 8.18.0. La descarga de Geofabrik falló al resolver el
-dominio, Osmium CLI no estaba disponible y Docker rechazó el acceso a
-`/var/run/docker.sock`. Por estos bloqueos quedan pendientes el extracto real,
-el inventario OSM observado, las distancias a la red, la generación de tiles y
-las pruebas del servicio. Tamaño, cantidad de tiles y tiempos de construcción
-sin medir. Se aprobaron las pruebas locales de las herramientas con datos
-sintéticos y la verificación del conversor KML.
+**Fase 3A abierta.** El grafo inicial funciona según las sondas archivadas en
+`routing/data/probes/run-3fqh13zt/`. El extracto usa datos Geofabrik con
+replicación del 26 de noviembre de 2026, 21:21 UTC, y Osmium 1.19.0.
+`graph/metrics.json` registra 18 125 bytes de PBF, 3 tiles de 20 952 bytes en
+total, un tar de 30 720 bytes y 1 s de construcción. La sonda técnica de GPS
+dio 308 m y 217,432 s. DOC-1 → BIB-01 dio 414 m y 292,401 s, con 21 m de
+ajuste en el destino. Fuera del extracto, Valhalla devolvió el código 171.
+Las sondas sin candidatos adecuados quedaron omitidas.
+
+El inventario del grafo inicial está en `routing/data/extract/coverage.json`.
+La revisión de JOSM, la reconstrucción del grafo definitivo y la validación
+de campo de los accesos siguen pendientes.
 
 El laboratorio fija **Valhalla 3.9.3** (lanzamiento del 17 de noviembre de 2026)
 por digest multiarquitectura. Genera y lee los tiles con esa misma imagen Linux
@@ -89,9 +93,10 @@ El conversor confirmó 31 entidades, con los identificadores y relaciones de
 las cuatro colecciones del repositorio. El KML contiene cero `LineString`.
 Los diez accesos caen dentro del perímetro y a 0.0–2.6 m del contorno de su
 edificio asociado en el KML. Esa distancia es horizontal y aproximada.
-El nivel de ocho puntos sigue sin constar. La distancia a caminos de OSM
-queda pendiente hasta ejecutar `prepare`. Ninguno tiene evidencia de acceso
-exterior continuo y todos siguen excluidos del routing de la aplicación.
+El nivel de ocho puntos sigue sin constar. El inventario inicial registra
+las distancias a segmentos OSM candidatos. La comprobación de acceso exterior
+continuo sigue pendiente y los diez puntos permanecen fuera del routing normal
+de la aplicación.
 
 | ID KML | Edificio y acceso | Nivel | Longitud, latitud | m al contorno |
 | --- | --- | --- | --- | ---: |
@@ -151,9 +156,132 @@ marcada en el resumen. La longitud fuera del campus requiere revisión visual,
 especialmente en recorridos entre edificios. Los puntos de nivel 2 quedan
 fuera de las solicitudes de prueba. [Trace Attributes](https://valhalla.github.io/valhalla/api/map-matching/api-reference/).
 
-Antes de 3B, ejecuta el flujo con el PBF real y conserva métricas, respuestas
-y ruta de control. Contrasta las rutas técnicas, la cobertura y los accesos
-sobre el terreno. Valida al menos accesos exteriores continuos para los
-edificios que vayan a habilitarse. Conserva para fases posteriores el rediseño
-del selector, la conexión con `RoutingService` y Mapbox, y la prueba de
-ejecución offline nativa en cada plataforma.
+Repite las sondas con el PBF revisado y conserva métricas, respuestas y ruta de
+control. Antes de habilitar edificios, contrasta las rutas y verifica en campo
+sus accesos exteriores continuos.
+
+## Fase 3B · Cliente móvil
+
+El adaptador HTTP de `RoutingService` envía `POST /route` en modo
+`pedestrian` y convierte Polyline6, km, segundos y maniobras al dominio. El
+proveedor de Riverpod separa el perfil del motor de la interfaz. La validación
+de perfiles accesibles, barreras, pendientes y escaleras queda pendiente.
+La aplicación refresca el mapa sin remontar el widget nativo y conserva la
+geometría al cambiar de estilo. Cada edición, cancelación o cierre invalida
+las respuestas pendientes. El guiado avanza al confirmar cada paso.
+
+Configura `VALHALLA_BASE_URL` con `--dart-define`. Usa la base sin `/route`.
+HTTPS admite una URL privada con certificado válido. Para depuración Android,
+HTTP se limita al alias local del emulador y a loopback. Por defecto se
+requieren accesos confirmados en el catálogo geográfico
+(`routing_destination: true` y `exterior_status: verified`).
+`VALHALLA_TEST_ACCESS=true`, exclusivo de compilaciones `debug`, permite
+usar únicamente DOC-1 acceso 1 y BIB-01 acceso 1. El panel indica que la ruta
+es una prueba técnica. La segunda planta de biblioteca queda excluida.
+
+La fase 3B.3 conserva el entero `maneuvers[].type` como `tipo` en
+`InstruccionRuta`. La tarjeta muestra un símbolo neutral si el código falta
+o no tiene un icono asociado. El texto, el tramo y los segundos siguen
+proviniendo de la respuesta del motor. [Tipos de maniobra de Valhalla](https://github.com/valhalla/valhalla/blob/3.6.3/proto/directions.proto#L37-L83).
+
+### Ubuntu con emulador Android
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+python3 tools/kml_a_geojson.py --check
+git diff --check
+bash tools/routing/run.sh start
+curl --fail http://127.0.0.1:8002/status
+flutter emulators --launch micro_ai
+flutter devices
+flutter run --debug -d emulator-5554 \
+  --dart-define=VALHALLA_BASE_URL=http://10.0.2.2:8002 \
+  --dart-define=VALHALLA_TEST_ACCESS=true
+```
+
+Sustituye `emulator-5554` por el ID que muestre Flutter. El alias
+`10.0.2.2` conecta con el loopback de Ubuntu. Para probar el origen GPS, usa
+la posición exterior de la sonda inicial con
+`adb -s emulator-5554 emu geo fix -98.6828264 19.98166465` y toca **Mi
+ubicación**. Elige Biblioteca como destino. Para el origen manual, selecciona
+Docencia 1 → Biblioteca. Revisa el encuadre, cambia el estilo y confirma los
+pasos del guiado. [Red del emulador Android](https://developer.android.com/studio/run/emulator-networking-address).
+
+### Android físico por USB
+
+Con depuración USB habilitada, usa la conexión inversa de ADB. El contenedor
+permanece enlazado a `127.0.0.1` en Ubuntu. [Conexión local con ADB reverse](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server).
+
+```bash
+adb devices
+adb -s ID_ANDROID reverse tcp:8002 tcp:8002
+flutter run --debug -d ID_ANDROID \
+  --dart-define=VALHALLA_BASE_URL=http://127.0.0.1:8002 \
+  --dart-define=VALHALLA_TEST_ACCESS=true
+adb -s ID_ANDROID reverse --remove tcp:8002
+```
+
+En iOS usa macOS/Xcode y un endpoint HTTPS privado, con el certificado de
+confianza en el dispositivo y acceso por red de desarrollo o VPN. La
+compilación y la conexión física en iOS siguen pendientes. La fase 3B requiere
+validación con Valhalla en vivo y Mapbox nativo. La ejecución offline nativa
+queda para otra fase.
+
+## Fase 3B.1 · Espacios, cobertura y ubicación
+
+Ambos extremos pueden ser espacios del catálogo. Se conserva el ID propio de
+cada espacio o cubículo, su edificio, nivel, tipo y referencia interior
+disponible. El cálculo exterior resuelve un acceso verificado por edificio y
+prefiere el nivel exacto si está registrado. Dos espacios del mismo edificio
+muestran referencias del catálogo sin solicitar un tramo exterior.
+El mapa usa una silueta vectorial local, rasterizada una vez en memoria para
+el símbolo de Mapbox. Un polígono geodésico representa la precisión horizontal.
+El mapa y el selector comparten el GPS. Con la autorización concedida, un
+canal de eventos actualiza el marcador y su precisión durante la sesión
+visible y activa. Las muestras que superan 30 s de antigüedad caducan. El
+botón «Mi ubicación actual» centra explícitamente. La ruta conserva su
+geometría y su punto de partida hasta solicitar otro cálculo.
+
+El cliente exige la envolvente y el SHA-256 del PBF usados por el grafo. El
+siguiente comando exporta ambos desde `graph/metrics.json`. Usa el mismo
+directorio de datos al iniciar el contenedor y al exportar las métricas.
+Tener un punto dentro del rectángulo permite consultar Valhalla. La existencia
+de un camino cercano se comprueba con la respuesta del motor. Se conservan
+`pedestrian`, km y el JSON `lat`/`lon` de las sondas archivadas. El código 154
+indica distancia máxima, 171 falta de caminos cercanos y 442 falta de ruta.
+El log de depuración contiene el estado HTTP y el código numérico, sin URL,
+coordenadas ni cuerpo de solicitud.
+
+Ejecuta desde Ubuntu, con el contenedor ligado a loopback:
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+python3 tools/kml_a_geojson.py --check
+git diff --check
+python3 tools/routing/mobile_config.py routing/data/graph/metrics.json > routing/data/valhalla-mobile.json
+bash tools/routing/run.sh start
+curl --fail http://127.0.0.1:8002/status
+flutter emulators --launch micro_ai
+flutter devices
+adb -s emulator-5554 emu geo fix -98.6862684146 19.9787310524
+flutter run --debug -d emulator-5554 --dart-define-from-file=routing/data/valhalla-mobile.json --dart-define=VALHALLA_BASE_URL=http://10.0.2.2:8002 --dart-define=VALHALLA_TEST_ACCESS=true
+```
+
+En Android físico, usa el mismo manifiesto local y el puerto inverso por USB:
+
+```bash
+adb devices
+adb -s ID_ANDROID reverse tcp:8002 tcp:8002
+flutter run --debug -d ID_ANDROID --dart-define-from-file=routing/data/valhalla-mobile.json --dart-define=VALHALLA_BASE_URL=http://127.0.0.1:8002 --dart-define=VALHALLA_TEST_ACCESS=true
+adb -s ID_ANDROID reverse --remove tcp:8002
+```
+
+Para el grafo revisado, vuelve a generar el manifiesto con sus métricas. En
+iOS usa el mismo manifiesto y el endpoint privado HTTPS documentado arriba.
+Queda pendiente comprobar físicamente los accesos, el tema nativo Android,
+las atribuciones, el encuadre GPS y la restauración de capas al cambiar el
+estilo en Android e iOS.

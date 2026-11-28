@@ -2,11 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'package:potro_mapa/core/tema/tema.dart';
-import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
+import '../../../../core/tema/tema.dart';
+import '../../../../core/tema/tema_mapa.dart';
+import '../../domain/entities/edificio.dart';
 
-/// Carrusel de acceso a las plantas de cada edificio.
-class TarjetaEdificios extends StatelessWidget {
+/// Carrusel flotante de acceso a las plantas, sincronizado con el pin activo.
+class TarjetaEdificios extends StatefulWidget {
   const TarjetaEdificios({
     super.key,
     required this.edificios,
@@ -18,57 +19,86 @@ class TarjetaEdificios extends StatelessWidget {
   final String? seleccionadoId;
   final ValueChanged<Edificio> onSeleccionar;
 
-  static const _margen = 12.0;
-  static const _rellenoVertical = 8.0;
-  static const _nombre = TextStyle(
-    fontSize: 13,
-    fontWeight: FontWeight.w700,
-    height: 1.2,
-  );
+  static double altura(TextScaler escala, double maximo) =>
+      math.min(maximo, math.max(104, escala.scale(42) + 58));
+
+  @override
+  State<TarjetaEdificios> createState() => _TarjetaEdificiosState();
+}
+
+class _TarjetaEdificiosState extends State<TarjetaEdificios> {
+  final _scroll = ScrollController();
+  double _ancho = 0;
+  bool _centrarSeleccion = true;
+
+  @override
+  void didUpdateWidget(covariant TarjetaEdificios oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.seleccionadoId != widget.seleccionadoId ||
+        !identical(oldWidget.edificios, widget.edificios)) {
+      _centrarSeleccion = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _mostrarSeleccion() {
+    final i = widget.edificios.indexWhere((e) => e.id == widget.seleccionadoId);
+    if (i < 0 || !_scroll.hasClients) return;
+    final offset = (i * (_ancho + TemaMapa.espacio)).clamp(
+      0.0,
+      _scroll.position.maxScrollExtent,
+    );
+    if ((_scroll.offset - offset).abs() < 1) return;
+    final duracion = TemaMapa.transicion(context);
+    if (duracion == Duration.zero) {
+      _scroll.jumpTo(offset);
+    } else {
+      _scroll.animateTo(offset, duration: duracion, curve: Curves.easeOutCubic);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (edificios.isEmpty) return const SizedBox.shrink();
-
+    if (widget.edificios.isEmpty) return const SizedBox.shrink();
     final escala = MediaQuery.textScalerOf(context);
-    final estilo = DefaultTextStyle.of(context).style.merge(_nombre);
-    final medidor = TextPainter(
-      text: TextSpan(text: 'M', style: estilo),
-      textDirection: Directionality.of(context),
-      textScaler: escala,
-    )..layout();
-    final altoLinea = medidor.height;
-    medidor.dispose();
-
+    final tipografia = Theme.of(context).textTheme;
     return LayoutBuilder(
       builder: (context, caja) {
-        final anchoDisponible = math.max(0.0, caja.maxWidth - 2 * _margen);
         final ancho = math.min(
-          anchoDisponible,
-          escala.scale(240).clamp(240.0, 440.0),
+          math.max(TemaMapa.toque, caja.maxWidth - 3 * TemaMapa.margen),
+          escala.scale(250).clamp(250.0, 398.0),
         );
-        final alto = caja.constrainHeight(
-          math.max(96, 3 * altoLinea + 2 * _rellenoVertical),
-        );
-        final lineas = ((alto - 2 * _rellenoVertical) / altoLinea)
-            .floor()
-            .clamp(1, 3);
-
+        if (_centrarSeleccion || _ancho != ancho) {
+          _ancho = ancho;
+          _centrarSeleccion = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _mostrarSeleccion();
+          });
+        }
         return SizedBox(
-          height: alto,
-          child: ListView.separated(
+          height: TarjetaEdificios.altura(escala, caja.maxHeight),
+          child: ListView.builder(
+            controller: _scroll,
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: _margen),
-            itemCount: edificios.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            clipBehavior: Clip.hardEdge,
+            padding: const EdgeInsets.symmetric(
+              horizontal: TemaMapa.margen,
+              vertical: TemaMapa.margen,
+            ),
+            itemCount: widget.edificios.length,
+            itemExtent: ancho + TemaMapa.espacio,
             itemBuilder: (context, index) {
-              final edificio = edificios[index];
-              final seleccionado = edificio.id == seleccionadoId;
-              final acento = seleccionado ? fondo : moradoUpp;
-              const forma = BorderRadius.all(Radius.circular(16));
-
-              return SizedBox(
-                width: ancho,
+              final edificio = widget.edificios[index];
+              final seleccionado = edificio.id == widget.seleccionadoId;
+              return Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  end: TemaMapa.espacio,
+                ),
                 child: Semantics(
                   selected: seleccionado,
                   hint: 'Ver plantas',
@@ -76,61 +106,80 @@ class TarjetaEdificios extends StatelessWidget {
                     message:
                         '${edificio.nombre} · ${edificio.codigo}\nVer plantas',
                     excludeFromSemantics: true,
-                    child: Material(
-                      color: seleccionado ? moradoUpp : fondo,
-                      borderRadius: forma,
-                      elevation: 4,
-                      shadowColor: Colors.black.withValues(alpha: 0.18),
-                      child: InkWell(
-                        borderRadius: forma,
-                        onTap: () => onSeleccionar(edificio),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: _rellenoVertical,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                constraints: BoxConstraints(
-                                  minWidth: 44,
-                                  maxWidth: math.max(44, ancho * .28),
-                                  minHeight: 44,
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                decoration: BoxDecoration(
-                                  color: acento.withValues(
-                                    alpha: seleccionado ? .16 : .10,
+                    child: AnimatedContainer(
+                      duration: TemaMapa.transicion(context),
+                      decoration: BoxDecoration(
+                        color: seleccionado ? TemaMapa.moradoSuave : fondo,
+                        borderRadius: TemaMapa.forma,
+                        border: Border.all(
+                          color: seleccionado ? moradoUpp : borde,
+                        ),
+                        boxShadow: const [TemaMapa.sombra],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: TemaMapa.forma,
+                          onTap: () => widget.onSeleccionar(edificio),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: TemaMapa.margen,
+                            ),
+                            child: Row(
+                              children: [
+                                DecoratedBox(
+                                  decoration: const BoxDecoration(
+                                    color: TemaMapa.acentoSuave,
+                                    borderRadius: TemaMapa.forma,
                                   ),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  edificio.codigo,
-                                  textAlign: TextAlign.center,
-                                  maxLines: lineas,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: estilo.copyWith(
-                                    color: acento,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
+                                  child: SizedBox.square(
+                                    dimension: 38,
+                                    child: Icon(
+                                      seleccionado
+                                          ? Icons.location_on_outlined
+                                          : Icons.apartment,
+                                      color: moradoUpp,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  edificio.nombre,
-                                  maxLines: lineas,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: estilo.copyWith(
-                                    color: seleccionado ? fondo : tinta,
+                                const SizedBox(width: TemaMapa.espacio),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          edificio.nombre,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tipografia.titleSmall
+                                              ?.copyWith(
+                                                color: tinta,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                      Flexible(
+                                        child: Text(
+                                          edificio.codigo,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tipografia.labelMedium
+                                              ?.copyWith(color: moradoUpp),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(Icons.chevron_right, color: acento),
-                            ],
+                                const SizedBox(width: TemaMapa.espacio),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  color: moradoUpp,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

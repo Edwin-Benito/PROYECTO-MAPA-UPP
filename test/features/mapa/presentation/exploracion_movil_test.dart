@@ -5,16 +5,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:potro_mapa/core/tema/tema.dart';
 import 'package:potro_mapa/features/busqueda/domain/entities/resultado_busqueda.dart';
 import 'package:potro_mapa/features/busqueda/presentation/viewmodels/busqueda_viewmodel.dart';
 import 'package:potro_mapa/features/busqueda/presentation/widgets/resultado_list_tile.dart';
+import 'package:potro_mapa/features/mapa/data/routing/accesos_ruta.dart';
+import 'package:potro_mapa/features/espacio/domain/entities/espacio_detalle.dart';
+import 'package:potro_mapa/features/espacio/presentation/screens/espacio_detalle_screen.dart';
+import 'package:potro_mapa/features/espacio/presentation/viewmodels/espacio_viewmodel.dart';
 import 'package:potro_mapa/features/mapa/data/ubicacion/ubicacion_movil.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/piso.dart';
+import 'package:potro_mapa/features/mapa/domain/repositories/routing_service.dart';
+import 'package:potro_mapa/features/busqueda/domain/usecases/buscar_global.dart';
+import 'package:potro_mapa/features/busqueda/domain/repositories/busqueda_repository.dart';
+import 'package:potro_mapa/features/busqueda/domain/entities/tipo_espacio.dart';
 import 'package:potro_mapa/features/mapa/presentation/screens/mapa_screen.dart';
 import 'package:potro_mapa/features/mapa/presentation/viewmodels/mapa_viewmodel.dart';
 import 'package:potro_mapa/features/mapa/presentation/widgets/controles_mapa.dart';
+import 'package:potro_mapa/features/mapa/presentation/widgets/mapa_mapbox.dart';
+import 'package:potro_mapa/features/mapa/presentation/widgets/capa_selector.dart';
 import 'package:potro_mapa/features/mapa/presentation/widgets/preparar_destino.dart';
+import 'package:potro_mapa/features/mapa/presentation/viewmodels/ruta_viewmodel.dart';
 import 'package:potro_mapa/features/mapa/presentation/widgets/tarjeta_edificios.dart';
 
 const _docencia = Edificio(id: 'doc', codigo: 'DOC-2', nombre: 'Docencia 2');
@@ -37,6 +50,58 @@ const _aula = ResultadoBusqueda(
   pisoNombre: 'Sótano',
   categoria: 'aula',
 );
+
+class _BusquedaCampus implements BusquedaRepository {
+  const _BusquedaCampus({this.sugerencias = false});
+
+  final bool sugerencias;
+  @override
+  Future<List<ResultadoBusqueda>> buscarEspacios(
+    String termino, {
+    List<String>? categorias,
+    String? edificioId,
+    String? pisoId,
+    int desplazamiento = 0,
+    int limite = 50,
+  }) async =>
+      (termino == 'aula' || sugerencias && termino.isEmpty) &&
+          (categorias == null || categorias.contains('aula'))
+      ? [_aula]
+      : [];
+
+  @override
+  Future<List<TipoEspacio>> obtenerTiposEspacio() async => [];
+}
+
+const _rutaPrueba = (
+  geometria: [LatLng(19.9787, -98.6862), LatLng(19.9801, -98.6838)],
+  distanciaMetros: 414.0,
+  duracion: Duration(minutes: 5),
+  instrucciones: [
+    (
+      texto: 'Continúa al norte.',
+      tipo: null,
+      distanciaMetros: 414.0,
+      duracion: Duration(minutes: 5),
+    ),
+    (
+      texto: 'Has llegado.',
+      tipo: null,
+      distanciaMetros: 0.0,
+      duracion: Duration.zero,
+    ),
+  ],
+);
+
+class _RutaPresentacion extends RutaViewModel {
+  @override
+  EstadoRuta build() => const EstadoRuta(
+    activo: true,
+    origenCatalogo: DestinoCatalogo(edificioId: 'doc', nombre: 'Docencia 2'),
+    destino: DestinoCatalogo(edificioId: 'bib', nombre: 'Biblioteca'),
+    ruta: AsyncData(_rutaPrueba),
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -132,6 +197,54 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('el carrusel revela el edificio seleccionado desde el mapa', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const tercero = Edificio(
+      id: 'tres',
+      nombre: 'Edificio lejano',
+      codigo: 'TER',
+    );
+    Future<void> mostrar(String id) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: 320,
+                child: TarjetaEdificios(
+                  edificios: const [_docencia, _biblioteca, tercero],
+                  seleccionadoId: id,
+                  onSeleccionar: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await mostrar(_docencia.id);
+    final lista = find.descendant(
+      of: find.byType(TarjetaEdificios),
+      matching: find.byType(Scrollable),
+    );
+    expect(tester.state<ScrollableState>(lista).position.pixels, 0);
+    await mostrar(tercero.id);
+    expect(
+      tester.state<ScrollableState>(lista).position.pixels,
+      greaterThan(0),
+    );
+    expect(find.text(tercero.nombre).hitTestable(), findsOneWidget);
+  });
 
   test('las plantas quedan aisladas al cambiar rápido de edificio', () async {
     final consultas = <String, Completer<List<Piso>>>{};
@@ -245,6 +358,713 @@ void main() {
     },
   );
 
+  testWidgets('Cómo llegar cierra el panel del edificio y mantiene el mapa', (
+    tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        edificiosCampusProvider.overrideWithValue(const AsyncData([_docencia])),
+        pisosEdificioProvider.overrideWith((_, _) async => const []),
+        accesosRutaProvider.overrideWith((_) => const {}),
+      ],
+    );
+    final router = GoRouter(
+      initialLocation: '/mapa?edificio=doc',
+      routes: [
+        GoRoute(
+          path: '/mapa',
+          builder: (_, state) => MapaScreen(
+            edificioSolicitado: state.uri.queryParameters['edificio'],
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DraggableScrollableSheet), findsOneWidget);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(DraggableScrollableSheet),
+            matching: find.text('Cómo llegar'),
+          )
+          .hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CapaSelector), findsNothing);
+    expect(find.byType(MapaScreen), findsOneWidget);
+    expect(find.byType(PanelRuta), findsOneWidget);
+    expect(container.read(rutaViewModelProvider).destino?.edificioId, 'doc');
+  });
+
+  for (final tamano in [const Size(280, 520), const Size(560, 320)]) {
+    testWidgets(
+      'abre navegación desde búsqueda y elige destino al 200 % en $tamano',
+      (tester) async {
+        tester.view.physicalSize = tamano;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final contenedor = ProviderContainer.test(
+          overrides: [
+            edificiosCampusProvider.overrideWithValue(
+              const AsyncData([_docencia, _biblioteca]),
+            ),
+            accesosRutaProvider.overrideWith((_) => const {}),
+          ],
+        );
+        final router = GoRouter(
+          initialLocation: '/busqueda',
+          routes: [
+            GoRoute(
+              path: '/busqueda',
+              builder: (_, _) => const Scaffold(
+                body: ResultadoListTile(resultado: _resultadoEdificio),
+              ),
+            ),
+            GoRoute(path: '/mapa', builder: (_, _) => const MapaScreen()),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: contenedor,
+            child: MaterialApp.router(
+              routerConfig: router,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: const TextScaler.linear(2),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Cómo llegar a Docencia 2'));
+        await tester.pumpAndSettle();
+        expect(router.routeInformationProvider.value.uri.path, '/mapa');
+        expect(
+          contenedor.read(rutaViewModelProvider).destino?.edificioId,
+          'doc',
+        );
+        final panel = find.byType(PanelRuta);
+        final vista = find.descendant(
+          of: panel,
+          matching: find.byType(CustomScrollView),
+        );
+
+        Future<void> tocarEnPanel(String etiqueta) async {
+          final fila = find.descendant(
+            of: panel,
+            matching: find.widgetWithText(ListTile, etiqueta),
+          );
+          final objetivo = find
+              .descendant(of: fila, matching: find.text(etiqueta))
+              .hitTestable();
+          // Una opción puede estar construida fuera de la región visible.
+          for (var i = 0; i < 12 && objetivo.evaluate().isEmpty; i++) {
+            await tester.drag(vista, const Offset(0, -55));
+            await tester.pumpAndSettle();
+          }
+          expect(
+            objetivo,
+            findsOneWidget,
+            reason: 'Opción accesible: $etiqueta',
+          );
+          await tester.tap(objetivo);
+          await tester.pumpAndSettle();
+        }
+
+        await tocarEnPanel('Destino');
+        expect(find.text('Buscar destino'), findsOneWidget);
+        await tocarEnPanel('Biblioteca');
+        expect(
+          contenedor.read(rutaViewModelProvider).destino?.edificioId,
+          'bib',
+        );
+        await tocarEnPanel('Origen');
+        expect(find.text('Buscar origen'), findsOneWidget);
+        await tocarEnPanel('Docencia 2');
+        expect(
+          contenedor.read(rutaViewModelProvider).origenCatalogo?.edificioId,
+          'doc',
+        );
+        expect(find.byType(MapaScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'busca un aula como origen y conserva edificio y planta al intercambiar',
+    (tester) async {
+      final contenedor = ProviderContainer.test(
+        overrides: [
+          buscarGlobalProvider.overrideWithValue(
+            BuscarGlobal(const _BusquedaCampus()),
+          ),
+          edificiosCampusProvider.overrideWithValue(
+            const AsyncData([_docencia, _biblioteca]),
+          ),
+          accesosRutaProvider.overrideWith((_) => const {}),
+        ],
+      );
+      final modelo = contenedor.read(rutaViewModelProvider.notifier);
+      modelo.abrir(
+        const DestinoCatalogo(edificioId: 'bib', nombre: 'Biblioteca'),
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: contenedor,
+          child: const MaterialApp(home: Scaffold(body: PanelRuta())),
+        ),
+      );
+      await tester.tap(find.text('Origen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'aula');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Docencia 2 · Sótano'), findsOneWidget);
+      await tester.tap(find.text('Aula de pruebas').hitTestable());
+      await tester.pumpAndSettle();
+      final origen = contenedor.read(rutaViewModelProvider).origenCatalogo!;
+      expect(
+        (origen.espacioId, origen.edificioId, origen.piso),
+        ('aula', 'doc', 'Sótano'),
+      );
+      await tester.tap(find.text('Intercambiar').hitTestable());
+      await tester.pumpAndSettle();
+      expect(contenedor.read(rutaViewModelProvider).destino, same(origen));
+    },
+  );
+
+  testWidgets(
+    'una ruta minimizada conserva el recorrido y el paso del guiado',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final contenedor = ProviderContainer.test(
+        overrides: [
+          rutaViewModelProvider.overrideWith(_RutaPresentacion.new),
+          edificiosCampusProvider.overrideWithValue(
+            const AsyncData([_docencia, _biblioteca]),
+          ),
+          accesosRutaProvider.overrideWith((_) => const {}),
+        ],
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: contenedor,
+          child: MaterialApp(theme: appTheme, home: const MapaScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = find.byType(PanelRuta);
+      final superficieMapa = find.textContaining(
+        'Configura un token público de Mapbox',
+      );
+      final mapa = tester.element(superficieMapa);
+      final zonaMapa = tester.getRect(find.byType(MapaScreen));
+      final hojaIntermedia = tester.getRect(panel);
+      final estadoInicial = contenedor.read(rutaViewModelProvider);
+      final geometria = estadoInicial.ruta.value!.geometria;
+      await tester.tap(find.byTooltip('Minimizar ruta').hitTestable());
+      await tester.pumpAndSettle();
+      final hojaMinimizada = tester.getRect(panel);
+      expect(
+        hojaMinimizada.intersect(zonaMapa).top,
+        greaterThan(hojaIntermedia.intersect(zonaMapa).top),
+      );
+      expect(find.text('Biblioteca').hitTestable(), findsOneWidget);
+      expect(find.text('5 min').hitTestable(), findsOneWidget);
+      expect(find.text('414 m').hitTestable(), findsOneWidget);
+      final iniciarCompacto = find
+          .widgetWithText(FilledButton, 'Iniciar guiado')
+          .hitTestable();
+      expect(iniciarCompacto, findsOneWidget);
+      final boton = tester.getRect(iniciarCompacto);
+      expect(hojaMinimizada.intersect(boton), boton);
+      expect(superficieMapa.hitTestable(), findsOneWidget);
+      expect(tester.element(superficieMapa), same(mapa));
+      final estadoMinimizado = contenedor.read(rutaViewModelProvider);
+      expect(estadoMinimizado.ruta.value!.geometria, same(geometria));
+      expect(
+        estadoMinimizado.origenCatalogo,
+        same(estadoInicial.origenCatalogo),
+      );
+      expect(estadoMinimizado.destino, same(estadoInicial.destino));
+
+      await tester.tap(find.byTooltip('Expandir ruta').hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel).height, greaterThan(hojaIntermedia.height));
+      await tester.tap(find.text('Iniciar guiado').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Continúa al norte.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Minimizar ruta').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Continúa al norte.'), findsNothing);
+      expect(find.text('Guiado activo').hitTestable(), findsOneWidget);
+      expect(find.text('Paso 1 de 2').hitTestable(), findsOneWidget);
+      expect(find.text('414 m restantes').hitTestable(), findsOneWidget);
+      expect(find.text('Iniciar guiado'), findsNothing);
+      expect(contenedor.read(rutaViewModelProvider).paso, 0);
+      expect(
+        contenedor.read(rutaViewModelProvider).ruta.value!.geometria,
+        same(geometria),
+      );
+
+      await tester.tap(find.byTooltip('Expandir ruta').hitTestable());
+      await tester.pumpAndSettle();
+      final avanzar = find
+          .widgetWithText(FilledButton, 'Confirmar paso')
+          .hitTestable();
+      expect(tester.getSize(avanzar).height, greaterThanOrEqualTo(48));
+      await tester.tap(avanzar);
+      await tester.pumpAndSettle();
+      expect(find.text('Llegada'), findsOneWidget);
+      expect(contenedor.read(rutaViewModelProvider).paso, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'el selector propone espacios publicados aunque no tengan acceso validado',
+    (tester) async {
+      final contenedor = ProviderContainer.test(
+        overrides: [
+          buscarGlobalProvider.overrideWithValue(
+            BuscarGlobal(const _BusquedaCampus(sugerencias: true)),
+          ),
+          edificiosCampusProvider.overrideWithValue(
+            const AsyncData([_docencia, _biblioteca]),
+          ),
+          accesosRutaProvider.overrideWith((_) => const {}),
+        ],
+      );
+      contenedor.read(rutaViewModelProvider.notifier).abrir();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: contenedor,
+          child: MaterialApp(
+            theme: appTheme,
+            home: const Scaffold(body: PanelRuta()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Destino').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.tap(find.text('Aula de pruebas').hitTestable());
+      await tester.pumpAndSettle();
+      expect(contenedor.read(rutaViewModelProvider).destino?.espacioId, 'aula');
+      expect(find.textContaining('Acceso exterior pendiente'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'mantiene la búsqueda con teclado en horizontal y texto al 200 %',
+    (tester) async {
+      tester.view.physicalSize = const Size(560, 320);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      final contenedor = ProviderContainer.test(
+        overrides: [
+          buscarGlobalProvider.overrideWithValue(
+            BuscarGlobal(const _BusquedaCampus()),
+          ),
+          edificiosCampusProvider.overrideWithValue(
+            const AsyncData([_docencia, _biblioteca]),
+          ),
+          accesosRutaProvider.overrideWith((_) => const {}),
+        ],
+      );
+      contenedor.read(rutaViewModelProvider.notifier).abrir();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: contenedor,
+          child: MaterialApp(
+            home: const MapaScreen(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = find.byType(PanelRuta);
+      final vista = find.descendant(
+        of: panel,
+        matching: find.byType(CustomScrollView),
+      );
+      final mapa = find.textContaining('Configura un token público de Mapbox');
+      final superficieMapa = tester.element(mapa);
+
+      Future<Finder> alcanzarEnPanel(Finder control) async {
+        final visible = find
+            .descendant(of: panel, matching: control)
+            .hitTestable();
+        for (var i = 0; i < 12 && visible.evaluate().isEmpty; i++) {
+          final rect = tester.getRect(vista);
+          // Arrastra el borde del viewport vertical, fuera de los filtros
+          // horizontales y del campo de texto.
+          await tester.dragFrom(
+            Offset(rect.left + 8, rect.center.dy),
+            const Offset(0, -60),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(visible, findsOneWidget);
+        return visible;
+      }
+
+      expect(mapa.hitTestable(), findsOneWidget);
+      final altoIntermedio = tester.getSize(panel).height;
+      await tester.tap(find.byTooltip('Expandir ruta').hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel).height, greaterThan(altoIntermedio));
+      final destino = await alcanzarEnPanel(
+        find.byKey(PanelRuta.campoDestinoKey),
+      );
+      await tester.tap(destino);
+      await tester.pumpAndSettle();
+      expect(find.text('Buscar destino'), findsOneWidget);
+      final campo = find.byType(TextField);
+      await tester.tap(await alcanzarEnPanel(campo));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 130);
+      await tester.pumpAndSettle();
+      expect(mapa.hitTestable(), findsOneWidget);
+
+      await tester.enterText(campo, 'aula');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      final aula = await alcanzarEnPanel(find.text('Aula de pruebas'));
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(aula);
+      await tester.pumpAndSettle();
+      expect(contenedor.read(rutaViewModelProvider).destino?.espacioId, 'aula');
+      expect(find.byType(MapaScreen), findsOneWidget);
+      expect(mapa.hitTestable(), findsOneWidget);
+      expect(tester.element(mapa), same(superficieMapa));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Cómo llegar desde la ficha conserva la identidad del espacio', (
+    tester,
+  ) async {
+    final contenedor = ProviderContainer.test(
+      overrides: [
+        detalleEspacioProvider.overrideWith(
+          (_, _) async => const EspacioDetalle(
+            id: 'aula',
+            nombre: 'Aula de pruebas',
+            edificioId: 'doc',
+            edificio: 'Docencia 2',
+            tipo: 'Aula',
+            categoria: 'aula',
+            piso: -1,
+            estado: 'activo',
+            accesos: 'Referencia del catálogo',
+          ),
+        ),
+      ],
+    );
+    final router = GoRouter(
+      initialLocation: '/espacio',
+      routes: [
+        GoRoute(
+          path: '/espacio',
+          builder: (_, _) => const EspacioDetalleScreen(id: 'aula'),
+        ),
+        GoRoute(
+          path: '/mapa',
+          builder: (_, _) => const Scaffold(body: Text('Mapa')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: contenedor,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Cómo llegar'), 90);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cómo llegar').hitTestable());
+    await tester.pumpAndSettle();
+    final destino = contenedor.read(rutaViewModelProvider).destino!;
+    expect(
+      (destino.espacioId, destino.edificioId, destino.edificio, destino.nivel),
+      ('aula', 'doc', 'Docencia 2', -1),
+    );
+    expect(destino.indicaciones, 'Referencia del catálogo');
+    expect(find.text('Mapa'), findsOneWidget);
+  });
+
+  testWidgets(
+    'el canal GPS se comparte y el marcador expira sin solicitudes nuevas',
+    (tester) async {
+      var llamadas = 0;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(_canal, (_) async {
+        llamadas++;
+        return {
+          'lat': 19.98,
+          'lng': -98.68,
+          'precision': 12.0,
+          'fecha': DateTime.now()
+              .subtract(const Duration(seconds: 29))
+              .millisecondsSinceEpoch,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(_canal, null));
+      final contenedor = ProviderContainer.test();
+      final gps = contenedor.read(posicionActualProvider.notifier);
+      final pendiente = Future.wait([gps.obtener(), gps.obtener()]);
+      await tester.pump();
+      await pendiente;
+      expect(llamadas, 1);
+      expect(
+        contenedor.read(posicionActualProvider).value?.precisionMetros,
+        12,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(contenedor.read(posicionActualProvider).value, isNull);
+      expect(
+        contenedor.read(posicionActualProvider).error,
+        isA<PlatformException>().having(
+          (error) => error.code,
+          'code',
+          'antigua',
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'recibe GPS en el mapa y suspende el flujo al perder visibilidad',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const eventos = EventChannel('potro_mapa/ubicacion/eventos');
+      var lecturas = 0;
+      var altas = 0;
+      var bajas = 0;
+      late MockStreamHandlerEventSink canal;
+      final fecha = DateTime.now();
+      Map<String, Object> fix(double lat, int metros, int segundos) => {
+        'lat': lat,
+        'lng': -98.68,
+        'precision': metros,
+        'fecha': fecha.add(Duration(seconds: segundos)).millisecondsSinceEpoch,
+      };
+      var permiso = false;
+      messenger.setMockMethodCallHandler(_canal, (call) async {
+        if (call.method == 'autorizada') return permiso;
+        expectSync(call.method, 'obtenerActual');
+        permiso = true;
+        lecturas++;
+        return fix(19.98, 12, 0);
+      });
+      messenger.setMockStreamHandler(
+        eventos,
+        MockStreamHandler.inline(
+          onListen: (_, flujo) {
+            altas++;
+            canal = flujo;
+          },
+          onCancel: (_) => bajas++,
+        ),
+      );
+      final container = ProviderContainer.test(
+        overrides: [
+          edificiosCampusProvider.overrideWithValue(const AsyncData([])),
+        ],
+      );
+      final posicion = container.read(posicionActualProvider.notifier);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      Widget mapa({bool activo = true}) => UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: TickerMode(enabled: activo, child: const MapaScreen()),
+        ),
+      );
+      await tester.pumpWidget(mapa());
+      await tester.pumpAndSettle();
+      expect(altas, 0);
+      final obtener = posicion.obtener();
+      await tester.pumpAndSettle();
+      await obtener;
+      expect(lecturas, 1);
+      expect(altas, 1);
+      canal.success(fix(19.981, 8, 1));
+      await tester.pump();
+      expect(
+        container.read(posicionActualProvider).value?.coordenadas.latitude,
+        19.981,
+      );
+      expect(container.read(posicionActualProvider).value?.precisionMetros, 8);
+      canal.success(fix(19.982, 8, -45));
+      await tester.pump();
+      expect(
+        container.read(posicionActualProvider).value?.coordenadas.latitude,
+        19.981,
+      );
+      final contextoMapa = tester.element(find.byType(MapaScreen));
+      unawaited(
+        showModalBottomSheet<void>(
+          context: contextoMapa,
+          builder: (_) => const SizedBox(height: 120, child: Text('Capas')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Capas'), findsOneWidget);
+      expect(bajas, 0);
+      expect(container.read(posicionActualProvider).value?.precisionMetros, 8);
+      Navigator.of(contextoMapa).pop();
+      await tester.pumpAndSettle();
+      expect(altas, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(bajas, 1);
+      expect(container.read(posicionActualProvider).value, isNull);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(altas, 2);
+      await tester.pumpWidget(mapa(activo: false));
+      await tester.pump();
+      expect(bajas, 2);
+      await tester.pumpWidget(mapa());
+      await tester.pump();
+      expect(altas, 3);
+      canal.error(code: 'denegado');
+      await tester.pump();
+      expect(bajas, 3);
+      expect(
+        container.read(posicionActualProvider).error,
+        isA<PlatformException>(),
+      );
+      expect(lecturas, 1);
+      permiso = true;
+      await tester.pumpWidget(mapa(activo: false));
+      await tester.pump();
+      await tester.pumpWidget(mapa());
+      await tester.pump();
+      expect(altas, 4);
+      expect(lecturas, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('la altura compacta mide su contenido con movimiento reducido', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 600);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final container = ProviderContainer.test(
+      overrides: [
+        rutaViewModelProvider.overrideWith(_RutaPresentacion.new),
+        edificiosCampusProvider.overrideWithValue(
+          const AsyncData([_docencia, _biblioteca]),
+        ),
+        accesosRutaProvider.overrideWith((_) => const {}),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: appTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const MapaScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.byType(PanelRuta);
+    final antes = tester.getSize(panel).height;
+    await tester.tap(find.byTooltip('Minimizar ruta').hitTestable());
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    final rect = tester.getRect(panel);
+    expect(rect.height, lessThan(antes));
+    final inicio = find
+        .widgetWithText(FilledButton, 'Iniciar guiado')
+        .hitTestable();
+    expect(inicio, findsOneWidget);
+    final boton = tester.getRect(inicio);
+    expect(rect.intersect(boton), boton);
+    expect(rect.bottom - boton.bottom, lessThanOrEqualTo(16));
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  test(
+    'el encuadre reserva espacio para controles y evita un área insuficiente',
+    () {
+      final normal = espacioEncuadreRuta(
+        const Size(400, 660),
+        inferior: 140,
+        lateral: 0,
+      );
+      expect(normal, isNotNull);
+      expect(normal!.bottom, greaterThan(140));
+      expect(normal.right, greaterThan(normal.left));
+      expect(
+        espacioEncuadreRuta(const Size(400, 660), inferior: 545, lateral: 0),
+        isNull,
+      );
+      expect(
+        espacioEncuadreRuta(const Size(560, 320), inferior: 0, lateral: 310),
+        isNotNull,
+      );
+      expect(
+        espacioEncuadreRuta(const Size(560, 150), inferior: 0, lateral: 310),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'la maniobra usa el tipo del motor y un símbolo neutral al desconocerlo',
+    () {
+      expect(iconoManiobra(10), Icons.turn_right);
+      expect(iconoManiobra(15), Icons.turn_left);
+      expect(iconoManiobra(4), Icons.flag_outlined);
+      expect(iconoManiobra(999), Icons.directions_walk);
+      expect(iconoManiobra(null), Icons.directions_walk);
+    },
+  );
+
   testWidgets('el origen edificio evita permisos y GPS muestra denegación', (
     tester,
   ) async {
@@ -256,44 +1076,50 @@ void main() {
       throw PlatformException(code: 'denegado');
     });
     addTearDown(() => messenger.setMockMethodCallHandler(_canal, null));
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          edificiosCampusProvider.overrideWithValue(
-            const AsyncData([_docencia, _biblioteca]),
-          ),
-        ],
-        child: MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => mostrarPreparacionRuta(context, (
-                  edificioId: 'doc',
-                  nombre: 'Docencia 2',
-                  espacioId: null,
-                  piso: null,
-                  indicaciones: null,
-                )),
-                child: const Text('Destino'),
-              ),
-            ),
-          ),
+    final contenedor = ProviderContainer.test(
+      overrides: [
+        buscarGlobalProvider.overrideWithValue(
+          BuscarGlobal(const _BusquedaCampus()),
         ),
+        accesosRutaProvider.overrideWith((_) => const {}),
+        edificiosCampusProvider.overrideWithValue(
+          const AsyncData([_docencia, _biblioteca]),
+        ),
+      ],
+    );
+    contenedor
+        .read(rutaViewModelProvider.notifier)
+        .abrir(
+          const DestinoCatalogo(
+            edificioId: 'doc',
+            nombre: 'Docencia 2',
+            espacioId: null,
+            piso: null,
+            indicaciones: null,
+          ),
+        );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: contenedor,
+        child: const MaterialApp(home: Scaffold(body: PanelRuta())),
       ),
     );
-    await tester.tap(find.text('Destino'));
     await tester.pumpAndSettle();
     expect(solicitudes, 0);
-    await tester.tap(find.text('Elegir un edificio'));
+    await tester.tap(find.text('Origen'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'bibli');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Biblioteca'));
-    await tester.tap(find.text('Biblioteca'));
+    final biblioteca = find.widgetWithText(ListTile, 'Biblioteca');
+    await tester.ensureVisible(biblioteca);
+    await tester.pumpAndSettle();
+    await tester.tap(biblioteca.hitTestable());
     await tester.pumpAndSettle();
     expect(find.textContaining('Acceso exterior pendiente'), findsOneWidget);
     expect(solicitudes, 0);
-    await tester.tap(find.text('Mi ubicación actual'));
+    await tester.tap(find.text('Origen').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mi ubicación actual').hitTestable());
     await tester.pumpAndSettle();
     expect(solicitudes, 1);
     expect(find.textContaining('Permite el acceso'), findsOneWidget);

@@ -1,9 +1,19 @@
 # ---------------------------------------------------------------
 # .gitignore para Flutter - Potro Mapa
 # ---------------------------------------------------------------
+# Herramientas y material de trabajo local
+/.agents/
+/skills-lock.json
+/.codex/
+/.claude/
+/.aws/
+/.mcp.json
+/.vscode/
+/DocumentosContext/
 
 # Misceláneos
 .DS_Store
+Thumbs.db
 *.local
 .idea/
 *.iml
@@ -14,14 +24,28 @@
 .flutter-plugins-dependencies
 .packages
 build/
+coverage/
+.pub-cache/
+*.log
 
 # Android
 **/android/.gradle
+/android/.kotlin/
 **/android/local.properties
 **/android/**/GeneratedPluginRegistrant.java
 **/android/**/google-services.json
 **/android/app/release/
 **/android/app/debug/
+key.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.apk
+*.aab
+*.ipa
 
 # iOS / macOS
 **/ios/.environment
@@ -39,12 +63,16 @@ build/
 
 # Variables de entorno (no subir al repositorio)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 config.env
 config.*.env
+*.key
+*.pem
 
 # Fase 3A: extractos OSM, grafos Valhalla y artefactos de pruebas locales
 /routing/data/
-/tools/routing/__pycache__/
-/routing/tests/__pycache__/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/

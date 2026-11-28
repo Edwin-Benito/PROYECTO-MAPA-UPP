@@ -6,6 +6,7 @@ import '../../../busqueda/presentation/viewmodels/busqueda_viewmodel.dart';
 import '../../../busqueda/presentation/widgets/buscador_texto.dart';
 import '../../../busqueda/presentation/widgets/resultado_list_tile.dart';
 import '../../domain/entities/edificio.dart';
+import '../../domain/repositories/routing_service.dart';
 import '../viewmodels/mapa_viewmodel.dart';
 import 'preparar_destino.dart';
 
@@ -60,15 +61,19 @@ class _CapaSelectorState extends ConsumerState<CapaSelector> {
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.directions_walk),
+                      icon: const Icon(Icons.directions),
                       label: const Text('Cómo llegar'),
-                      onPressed: () => mostrarPreparacionRuta(context, (
-                        edificioId: edificio.id,
-                        nombre: edificio.nombre,
-                        espacioId: null,
-                        piso: null,
-                        indicaciones: null,
-                      )),
+                      onPressed: () => mostrarPreparacionRuta(
+                        context,
+                        DestinoCatalogo(
+                          edificioId: edificio.id,
+                          nombre: edificio.nombre,
+                          espacioId: null,
+                          piso: null,
+                          indicaciones: null,
+                        ),
+                        cerrarPanel: () => Navigator.pop(context),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -226,7 +231,10 @@ class _PaginaEspacios extends ConsumerWidget {
               if (resultados.isEmpty)
                 const ListTile(title: Text('No se encontraron espacios')),
               for (final resultado in resultados.take(_tamanoPagina))
-                ResultadoListTile(resultado: resultado),
+                ResultadoListTile(
+                  resultado: resultado,
+                  cerrarPanel: () => Navigator.pop(context),
+                ),
               if (anterior != null ||
                   (resultados.length > _tamanoPagina && verMas != null))
                 Wrap(

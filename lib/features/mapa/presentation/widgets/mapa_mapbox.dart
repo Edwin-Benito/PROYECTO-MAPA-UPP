@@ -1,17 +1,20 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:latlong2/latlong.dart';
-import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
+import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
 import 'package:potro_mapa/core/tema/tema.dart';
+import 'package:potro_mapa/core/tema/tema_mapa.dart';
 
 import '../../domain/entities/edificio.dart';
 import '../../domain/repositories/routing_service.dart';
 import 'constantes_campus.dart';
 import 'controles_mapa.dart';
 import 'geografia_campus.dart';
+import 'marcador_gps.dart';
 
 class MapaMapbox extends StatefulWidget {
   const MapaMapbox({
@@ -23,8 +26,12 @@ class MapaMapbox extends StatefulWidget {
     required this.onSeleccionar,
     this.geometriaRuta = const [],
     this.posicion,
+    this.centrarGps,
     this.onUbicar,
+    this.preparandoRuta = false,
+    this.ubicando = false,
     this.margenInferior = 0,
+    this.margenLateral = 0,
   });
 
   final String estilo;
@@ -35,9 +42,10 @@ class MapaMapbox extends StatefulWidget {
 
   /// Geometría ya calculada por el proveedor de routing.
   final List<LatLng> geometriaRuta;
-  final OrigenGps? posicion;
+  final OrigenGps? posicion, centrarGps;
   final VoidCallback? onUbicar;
-  final double margenInferior;
+  final bool preparandoRuta, ubicando;
+  final double margenInferior, margenLateral;
 
   @override
   State<MapaMapbox> createState() => _MapaMapboxState();
@@ -50,12 +58,33 @@ class _MapaMapboxState extends State<MapaMapbox> {
   static const _pines = 'upp-pines';
   static const _ruta = 'upp-ruta';
   static const _ubicacion = 'upp-ubicacion';
+  static const _imagenGps = 'upp-caballo-gps';
+  static final _caballo = crearImagenGps();
+  static final _origen = crearImagenExtremoRuta(destino: false);
+  static final _destino = crearImagenExtremoRuta(destino: true);
   static const _interaccionPines = 'upp-seleccionar-edificio';
 
   late String _estiloCargado = widget.estilo;
   String? _pinesEnMapa;
   String? _rutaEnMapa;
   String? _ubicacionEnMapa;
+  String? _jsonPines, _jsonRuta, _jsonUbicacion;
+  List<LatLng>? _rutaEncuadrada;
+  int _ordenCamara = 0;
+  StreamSubscription<MapContentGestureContext>? _pan, _zoom;
+
+  void _soltarGestos() {
+    unawaited(_pan?.cancel());
+    unawaited(_zoom?.cancel());
+    _pan = _zoom = null;
+  }
+
+  @override
+  void dispose() {
+    _soltarGestos();
+    super.dispose();
+  }
+
   bool _actualizando = false;
   bool _pendiente = false;
 
@@ -83,7 +112,7 @@ class _MapaMapboxState extends State<MapaMapbox> {
     'properties': propiedades,
   };
 
-  String _datosEdificios() => _coleccion([
+  String _datosEdificios() => _jsonPines ??= _coleccion([
     for (final edificio in widget.edificios)
       if (widget.geografia.puntoEdificio(edificio) case final punto?)
         _feature('Point', _geo(punto), {
@@ -93,14 +122,28 @@ class _MapaMapboxState extends State<MapaMapbox> {
         }),
   ]);
 
-  String _datosRuta() => _coleccion([
-    if (widget.geometriaRuta.length >= 2)
+  String _datosRuta() => _jsonRuta ??= _coleccion([
+    if (widget.geometriaRuta.length >= 2) ...[
       _feature('LineString', widget.geometriaRuta.map(_geo).toList()),
+      _feature('Point', _geo(widget.geometriaRuta.first), {
+        'extremo': 'origen',
+      }),
+      _feature('Point', _geo(widget.geometriaRuta.last), {
+        'extremo': 'destino',
+      }),
+    ],
   ]);
 
-  String _datosUbicacion() => _coleccion([
-    if (widget.posicion case final posicion?)
+  String _datosUbicacion() => _jsonUbicacion ??= _coleccion([
+    if (widget.posicion case final posicion?) ...[
       _feature('Point', _geo(posicion.coordenadas)),
+      _feature('Polygon', [
+        anilloPrecision(
+          posicion.coordenadas,
+          posicion.precisionMetros,
+        ).map(_geo).toList(),
+      ]),
+    ],
   ]);
 
   CameraViewportState _viewport() {
@@ -113,18 +156,45 @@ class _MapaMapboxState extends State<MapaMapbox> {
 
   Future<void> _crearMapa(MapboxMap mapa) async {
     _mapa = mapa;
+    _soltarGestos();
+    _pan = mapa.gestures.pan.gestureEvents.listen((_) => _gestoMapa());
+    _zoom = mapa.gestures.zoom.gestureEvents.listen((_) => _gestoMapa());
     try {
       await mapa.setBounds(
-        CameraBoundsOptions(
-          minZoom: kZoomMinimo,
-          maxZoom: kZoomMaximo,
-          bounds: CoordinateBounds(
-            southwest: _punto(widget.geografia.limitesCamara.first),
-            northeast: _punto(widget.geografia.limitesCamara.last),
-            infiniteBounds: false,
-          ),
+        CameraBoundsOptions(minZoom: kZoomMinimo, maxZoom: kZoomMaximo),
+      );
+      await mapa.location.updateSettings(
+        LocationComponentSettings(enabled: false),
+      );
+      await mapa.logo.updateSettings(
+        LogoSettings(
+          position: OrnamentPosition.TOP_LEFT,
+          marginTop: 8,
+          marginLeft: 8,
         ),
       );
+      await mapa.attribution.updateSettings(
+        AttributionSettings(
+          position: OrnamentPosition.TOP_LEFT,
+          marginTop: 8,
+          marginLeft: 104,
+        ),
+      );
+      await mapa.scaleBar.updateSettings(
+        ScaleBarSettings(
+          distanceUnits: DistanceUnits.METRIC,
+          position: OrnamentPosition.TOP_LEFT,
+          marginTop: 42,
+          marginLeft: 8,
+          ratio: .25,
+        ),
+      );
+      await mapa.compass.updateSettings(
+        CompassSettings(position: OrnamentPosition.TOP_LEFT, marginTop: 62),
+      );
+      if (widget.centrarGps case final p? when mounted) {
+        await _mover(centro: p.coordenadas, zoom: 17);
+      }
     } on Exception {
       _mostrarError(mapa, 'No se pudo configurar la cámara.');
     }
@@ -155,7 +225,9 @@ class _MapaMapboxState extends State<MapaMapbox> {
           id: 'upp-campus-contorno',
           sourceId: _campus,
           lineColor: moradoUpp.toARGB32(),
-          lineWidth: 3,
+          lineWidth: 1.5,
+          lineDasharray: [3, 3],
+          lineOpacity: .64,
         ),
       );
       await mapa.addLayer(
@@ -182,14 +254,53 @@ class _MapaMapboxState extends State<MapaMapbox> {
         ),
       );
 
+      final ubicacionInicial = _datosUbicacion();
+      await mapa.addSource(
+        GeoJsonSource(id: _ubicacion, data: ubicacionInicial),
+      );
+      await mapa.addLayer(
+        FillLayer(
+          id: 'upp-precision-gps',
+          sourceId: _ubicacion,
+          filter: [
+            '==',
+            ['geometry-type'],
+            'Polygon',
+          ],
+          fillColor: moradoUpp.toARGB32(),
+          fillOpacity: .19,
+          fillOutlineColor: moradoUpp.toARGB32(),
+        ),
+      );
+
       final rutaInicial = _datosRuta();
       await mapa.addSource(GeoJsonSource(id: _ruta, data: rutaInicial));
       await mapa.addLayer(
         LineLayer(
+          id: 'upp-ruta-borde',
+          sourceId: _ruta,
+          filter: [
+            '==',
+            ['geometry-type'],
+            'LineString',
+          ],
+          lineColor: const Color(0xFFFFFFFF).toARGB32(),
+          lineWidth: 10,
+          lineCap: LineCap.ROUND,
+          lineJoin: LineJoin.ROUND,
+        ),
+      );
+      await mapa.addLayer(
+        LineLayer(
           id: 'upp-ruta-linea',
           sourceId: _ruta,
+          filter: [
+            '==',
+            ['geometry-type'],
+            'LineString',
+          ],
           lineColor: moradoUpp.toARGB32(),
-          lineWidth: 5,
+          lineWidth: 6,
           lineCap: LineCap.ROUND,
           lineJoin: LineJoin.ROUND,
         ),
@@ -227,20 +338,6 @@ class _MapaMapboxState extends State<MapaMapbox> {
           textIgnorePlacement: true,
         ),
       );
-      final ubicacionInicial = _datosUbicacion();
-      await mapa.addSource(
-        GeoJsonSource(id: _ubicacion, data: ubicacionInicial),
-      );
-      await mapa.addLayer(
-        CircleLayer(
-          id: 'upp-posicion',
-          sourceId: _ubicacion,
-          circleRadius: 8,
-          circleColor: const Color(0xFF1764A0).toARGB32(),
-          circleStrokeWidth: 3,
-          circleStrokeColor: fondo.toARGB32(),
-        ),
-      );
       if (!mounted || !identical(mapa, _mapa)) return;
       mapa.addInteraction(
         TapInteraction(FeaturesetDescriptor(layerId: _pines), (feature, _) {
@@ -253,12 +350,53 @@ class _MapaMapboxState extends State<MapaMapbox> {
         }),
         interactionID: _interaccionPines,
       );
+      for (final (extremo, imagen) in [
+        ('origen', _origen),
+        ('destino', _destino),
+      ]) {
+        final id = 'upp-ruta-$extremo';
+        await mapa.addImage(id, 3, await imagen);
+        await mapa.addLayer(
+          SymbolLayer(
+            id: id,
+            sourceId: _ruta,
+            filter: [
+              '==',
+              ['get', 'extremo'],
+              extremo,
+            ],
+            iconImage: id,
+            iconAllowOverlap: true,
+            iconIgnorePlacement: true,
+          ),
+        );
+      }
+      final imagen = await _caballo;
+      if (!mounted || !identical(mapa, _mapa)) return;
+      await mapa.addImage(_imagenGps, 3, imagen);
+      await mapa.addLayer(
+        SymbolLayer(
+          id: 'upp-posicion',
+          sourceId: _ubicacion,
+          filter: [
+            '==',
+            ['geometry-type'],
+            'Point',
+          ],
+          iconImage: _imagenGps,
+          iconAllowOverlap: true,
+          iconIgnorePlacement: true,
+        ),
+      );
       _pinesEnMapa = pinesIniciales;
       _rutaEnMapa = rutaInicial;
       _ubicacionEnMapa = ubicacionInicial;
       _capasListas = true;
       await _actualizarCapas();
-      if (mounted && identical(mapa, _mapa)) _cambiarEstilo();
+      if (mounted && identical(mapa, _mapa)) {
+        _encuadrarRuta();
+        _cambiarEstilo();
+      }
     } on Exception {
       _mostrarError(mapa, 'No se pudieron cargar las capas del campus.');
     }
@@ -326,31 +464,116 @@ class _MapaMapboxState extends State<MapaMapbox> {
         oldWidget.seleccionado?.id != widget.seleccionado?.id;
     final cambioUbicacion = oldWidget.posicion != widget.posicion;
     final cambioEstilo = oldWidget.estilo != widget.estilo;
+    final cambioRuta = !identical(
+      oldWidget.geometriaRuta,
+      widget.geometriaRuta,
+    );
+    final cambioPines =
+        cambioSeleccion ||
+        !listEquals(oldWidget.edificios, widget.edificios) ||
+        oldWidget.geografia != widget.geografia;
+    if (cambioPines) _jsonPines = null;
+    if (cambioUbicacion) _jsonUbicacion = null;
+    if (cambioRuta) {
+      _ordenCamara++;
+      _jsonRuta = null;
+      _rutaEncuadrada = null;
+    }
     if (_mapa == null) {
       if (cambioSeleccion) _viewportInicial = _viewport();
       if (cambioEstilo) _estiloCargado = widget.estilo;
       return;
     }
-    if (cambioSeleccion ||
-        cambioUbicacion ||
-        !listEquals(oldWidget.edificios, widget.edificios) ||
-        !listEquals(oldWidget.geometriaRuta, widget.geometriaRuta)) {
+    if (cambioPines || cambioUbicacion || cambioRuta) {
       _actualizarCapas().then((_) {
         if (mounted) _cambiarEstilo();
       });
     } else if (cambioEstilo) {
       _cambiarEstilo();
     }
-    final cambioMargen = oldWidget.margenInferior != widget.margenInferior;
-    if (cambioUbicacion && widget.posicion != null) {
-      _mover(centro: widget.posicion!.coordenadas, zoom: 17);
-    } else if (widget.geografia.puntoEdificio(widget.seleccionado)
-        case final punto?
-        when cambioSeleccion || (cambioMargen && widget.margenInferior > 0)) {
-      _mover(centro: punto, zoom: 17);
-    } else if (cambioMargen) {
-      _mover();
+    final recuperaEspacio =
+        oldWidget.margenInferior - widget.margenInferior >= 32 ||
+        oldWidget.margenLateral - widget.margenLateral >= 32;
+    if (!identical(oldWidget.centrarGps, widget.centrarGps) &&
+        widget.centrarGps != null) {
+      _mover(centro: widget.centrarGps!.coordenadas, zoom: 17);
+    } else if (widget.geometriaRuta.isNotEmpty) {
+      if (cambioRuta || recuperaEspacio) _encuadrarRuta();
+    } else if (cambioSeleccion &&
+        widget.geografia.puntoEdificio(widget.seleccionado) != null) {
+      _mover(
+        centro: widget.geografia.puntoEdificio(widget.seleccionado),
+        zoom: 17,
+      );
     }
+  }
+
+  void _encuadrarRuta() {
+    final ruta = widget.geometriaRuta;
+    final mapa = _mapa;
+    if (mapa == null || ruta.length < 2 || identical(_rutaEncuadrada, ruta)) {
+      return;
+    }
+    final orden = ++_ordenCamara;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      bool vigente() =>
+          mounted && identical(mapa, _mapa) && orden == _ordenCamara;
+      if (!vigente()) return;
+      final tamano = context.size;
+      if (tamano == null) return;
+      final padding = espacioEncuadreRuta(
+        tamano,
+        inferior: widget.margenInferior,
+        lateral: widget.margenLateral,
+      );
+      if (padding == null) return;
+      try {
+        final camara = await mapa.cameraForCoordinatesPadding(
+          ruta.map(_punto).toList(),
+          CameraOptions(bearing: 0, pitch: 0),
+          padding,
+          19,
+          null,
+        );
+        if (!mounted || !vigente()) return;
+        if (espacioEncuadreRuta(
+              context.size ?? tamano,
+              inferior: widget.margenInferior,
+              lateral: widget.margenLateral,
+            ) ==
+            null) {
+          return;
+        }
+        _rutaEncuadrada = ruta;
+        await _aplicarCamara(mapa, camara, orden);
+      } on Exception {
+        if (vigente()) _mostrarError(mapa, 'No se pudo encuadrar la ruta.');
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _aplicarCamara(
+    MapboxMap mapa,
+    CameraOptions camara,
+    int orden,
+  ) async {
+    await mapa.cancelCameraAnimation();
+    if (!mounted || !identical(mapa, _mapa) || orden != _ordenCamara) return;
+    final duracion = TemaMapa.transicion(context);
+    if (duracion == Duration.zero) {
+      await mapa.setCamera(camara);
+    } else {
+      await mapa.easeTo(
+        camara,
+        MapAnimationOptions(duration: duracion.inMilliseconds),
+      );
+    }
+  }
+
+  void _gestoMapa() {
+    _ordenCamara++;
+    _rutaEncuadrada = widget.geometriaRuta;
   }
 
   Future<void> _mover({
@@ -360,24 +583,25 @@ class _MapaMapboxState extends State<MapaMapbox> {
   }) async {
     final mapa = _mapa;
     if (mapa == null) return;
+    final orden = ++_ordenCamara;
     try {
       final destino = zoom ?? (await mapa.getCameraState()).zoom + incremento;
-      if (!mounted || !identical(mapa, _mapa)) return;
+      if (!mounted || !identical(mapa, _mapa) || orden != _ordenCamara) return;
       final camara = CameraOptions(
         center: centro == null ? null : _punto(centro),
         zoom: destino.clamp(kZoomMinimo, kZoomMaximo).toDouble(),
         padding: MbxEdgeInsets(
           top: 0,
           left: 0,
-          bottom: widget.margenInferior,
-          right: 0,
+          bottom: widget.margenInferior
+              .clamp(0.0, (context.size?.height ?? 0) / 2)
+              .toDouble(),
+          right: widget.margenLateral
+              .clamp(0.0, (context.size?.width ?? 0) / 2)
+              .toDouble(),
         ),
       );
-      if (MediaQuery.disableAnimationsOf(context)) {
-        await mapa.setCamera(camara);
-      } else {
-        await mapa.flyTo(camara, MapAnimationOptions(duration: 300));
-      }
+      await _aplicarCamara(mapa, camara, orden);
     } on Exception {
       _mostrarError(mapa, 'No se pudo mover la cámara.');
     }
@@ -405,9 +629,25 @@ class _MapaMapboxState extends State<MapaMapbox> {
         ),
         ControlesMapa(
           ubicar: widget.onUbicar,
+          mostrarUbicacion:
+              !widget.preparandoRuta || widget.geometriaRuta.isNotEmpty,
+          ubicando: widget.ubicando,
+          margenSuperior: 8,
+          margenInferior: widget.margenInferior,
+          margenLateral: widget.margenLateral,
           acercar: () => _mover(incremento: 1),
           alejar: () => _mover(incremento: -1),
-          centrar: () => _mover(centro: kCentroCampus, zoom: kZoomCampus),
+          centrar: () {
+            if (widget.geometriaRuta.isNotEmpty) {
+              _rutaEncuadrada = null;
+              _encuadrarRuta();
+            } else {
+              _mover(centro: kCentroCampus, zoom: kZoomCampus);
+            }
+          },
+          etiquetaCentrar: widget.geometriaRuta.isEmpty
+              ? 'Centrar campus'
+              : 'Encuadrar recorrido',
         ),
         if (_error case final mensaje?)
           Align(
@@ -421,10 +661,12 @@ class _MapaMapboxState extends State<MapaMapbox> {
                     Text(mensaje),
                     TextButton(
                       onPressed: () => setState(() {
+                        _soltarGestos();
                         _mapa = null;
                         _estiloCargado = widget.estilo;
                         _pinesEnMapa = null;
                         _rutaEnMapa = null;
+                        _rutaEncuadrada = null;
                         _ubicacionEnMapa = null;
                         _capasListas = false;
                         _error = null;
@@ -441,4 +683,26 @@ class _MapaMapboxState extends State<MapaMapbox> {
       ],
     );
   }
+}
+
+/// Área útil para encuadrar una ruta, con margen para atribuciones y controles.
+MbxEdgeInsets? espacioEncuadreRuta(
+  Size mapa, {
+  required double inferior,
+  required double lateral,
+}) {
+  final ancho = mapa.width - lateral;
+  final alto = mapa.height - inferior;
+  const borde = 16.0;
+  const superior = 64.0;
+  final controles = ancho >= 210 ? 54.0 : 0.0;
+  if (ancho - 2 * borde - controles < 112 || alto - superior - borde < 120) {
+    return null;
+  }
+  return MbxEdgeInsets(
+    left: borde,
+    right: borde + lateral + controles,
+    top: superior,
+    bottom: borde + inferior,
+  );
 }

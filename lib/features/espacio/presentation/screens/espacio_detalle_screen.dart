@@ -9,6 +9,7 @@ import 'package:potro_mapa/features/espacio/domain/entities/espacio_detalle.dart
 import 'package:potro_mapa/features/espacio/presentation/viewmodels/espacio_viewmodel.dart';
 
 import '../../../mapa/presentation/widgets/preparar_destino.dart';
+import '../../../mapa/domain/repositories/routing_service.dart';
 
 /// Pantalla de detalle de un espacio del campus UPP.
 ///
@@ -134,7 +135,11 @@ class _Contenido extends ConsumerWidget {
               ),
             ),
           ),
-        _Acciones(espacio: espacio, tituloDestino: tituloDestino),
+        _Acciones(
+          espacio: espacio,
+          tituloDestino: tituloDestino,
+          cubiculoId: cubiculoId,
+        ),
       ],
     );
   }
@@ -406,7 +411,13 @@ class _BloqueAccesos extends StatelessWidget {
 class _Acciones extends StatelessWidget {
   final EspacioDetalle espacio;
 
-  const _Acciones({required this.espacio, required this.tituloDestino});
+  const _Acciones({
+    required this.espacio,
+    required this.tituloDestino,
+    this.cubiculoId,
+  });
+
+  final String? cubiculoId;
 
   final String tituloDestino;
 
@@ -436,16 +447,28 @@ class _Acciones extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: FilledButton.tonalIcon(
-              onPressed: () => mostrarPreparacionRuta(context, (
-                edificioId: id,
-                nombre: '$tituloDestino · ${espacio.edificio}',
-                espacioId: espacio.id,
-                piso:
-                    espacio.pisoNombre ??
-                    (espacio.piso == null ? null : etiquetaNivel(espacio.piso)),
-                indicaciones: espacio.accesos,
-              )),
-              icon: const Icon(Icons.directions_walk),
+              onPressed: () => mostrarPreparacionRuta(
+                context,
+                DestinoCatalogo(
+                  edificioId: id,
+                  nombre: tituloDestino,
+                  edificio: espacio.edificio,
+                  tipo: cubiculoId == null ? espacio.tipo : 'Cubículo',
+                  categoria: cubiculoId == null
+                      ? espacio.categoria
+                      : 'cubiculo',
+                  espacioId: cubiculoId ?? espacio.id,
+                  espacioPadreId: cubiculoId == null ? null : espacio.id,
+                  nivel: espacio.piso,
+                  piso:
+                      espacio.pisoNombre ??
+                      (espacio.piso == null
+                          ? null
+                          : etiquetaNivel(espacio.piso)),
+                  indicaciones: espacio.accesos,
+                ),
+              ),
+              icon: const Icon(Icons.directions),
               label: const Text('Cómo llegar'),
             ),
           ),

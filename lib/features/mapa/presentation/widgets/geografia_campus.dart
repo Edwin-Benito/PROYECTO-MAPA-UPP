@@ -7,7 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../../domain/entities/edificio.dart';
 import 'constantes_campus.dart';
 
-/// Geometría estática del campus, compartida por los dos renderizadores.
+/// Geometría estática institucional del campus.
 class GeografiaCampus {
   GeografiaCampus._(
     this.perimetroGeoJson,
@@ -55,6 +55,22 @@ class GeografiaCampus {
     if (edificio == null) return null;
     return puntoDeCoordenadas(edificio.coordenadas) ??
         _puntosPorCodigo[edificio.codigo.trim().toUpperCase()];
+  }
+
+  bool contiene(LatLng punto) {
+    var dentro = false;
+    for (var i = 1; i < perimetro.length; i++) {
+      final a = perimetro[i - 1], b = perimetro[i];
+      final lat = punto.latitude;
+      if ((a.latitude > lat) == (b.latitude > lat)) continue;
+      final cruce =
+          a.longitude +
+          (b.longitude - a.longitude) *
+              (lat - a.latitude) /
+              (b.latitude - a.latitude);
+      if (punto.longitude < cruce) dentro = !dentro;
+    }
+    return dentro;
   }
 
   /// Suroeste y noreste del campus, con margen para mostrar su entorno.

@@ -27,64 +27,70 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tecladoEnMapa =
+        navigationShell.currentIndex == 0 &&
+        MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: borde)),
-        ),
-        child: NavigationBarTheme(
-          data: NavigationBarThemeData(
-            // Iconos y etiquetas: morado cuando el destino está activo.
-            iconTheme: WidgetStateProperty.resolveWith((estados) {
-              final seleccionado = estados.contains(WidgetState.selected);
-              return IconThemeData(
-                color: seleccionado ? moradoUpp : gris,
-                size: 24,
-              );
-            }),
-            labelTextStyle: WidgetStateProperty.resolveWith((estados) {
-              final seleccionado = estados.contains(WidgetState.selected);
-              return TextStyle(
-                fontSize: 12,
-                fontWeight:
-                    seleccionado ? FontWeight.w700 : FontWeight.w500,
-                color: seleccionado ? moradoUpp : gris,
-              );
-            }),
-          ),
-          child: NavigationBar(
-            selectedIndex: navigationShell.currentIndex,
-            onDestinationSelected: _seleccionarRama,
-            backgroundColor: superficie,
-            surfaceTintColor: Colors.transparent,
-            indicatorColor: doradoUpp.withValues(alpha: 0.18),
-            elevation: 0,
-            height: 72,
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: 'Mapa',
-                tooltip: 'Mapa del campus',
+      bottomNavigationBar: tecladoEnMapa
+          ? null
+          : DecoratedBox(
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: borde)),
               ),
-              NavigationDestination(
-                icon: Icon(Icons.search),
-                selectedIcon: Icon(Icons.search),
-                label: 'Buscar',
-                tooltip: 'Buscar espacios',
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  // Iconos y etiquetas: morado cuando el destino está activo.
+                  iconTheme: WidgetStateProperty.resolveWith((estados) {
+                    final seleccionado = estados.contains(WidgetState.selected);
+                    return IconThemeData(
+                      color: seleccionado ? moradoUpp : gris,
+                      size: 24,
+                    );
+                  }),
+                  labelTextStyle: WidgetStateProperty.resolveWith((estados) {
+                    final seleccionado = estados.contains(WidgetState.selected);
+                    return TextStyle(
+                      fontSize: 12,
+                      fontWeight: seleccionado
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: seleccionado ? moradoUpp : gris,
+                    );
+                  }),
+                ),
+                child: NavigationBar(
+                  selectedIndex: navigationShell.currentIndex,
+                  onDestinationSelected: _seleccionarRama,
+                  backgroundColor: superficie,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: doradoUpp.withValues(alpha: 0.18),
+                  elevation: 0,
+                  height: 72,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.map_outlined),
+                      selectedIcon: Icon(Icons.map),
+                      label: 'Mapa',
+                      tooltip: 'Mapa del campus',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.search),
+                      selectedIcon: Icon(Icons.search),
+                      label: 'Buscar',
+                      tooltip: 'Buscar espacios',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.info_outline),
+                      selectedIcon: Icon(Icons.info),
+                      label: 'Info',
+                      tooltip: 'Información de la aplicación',
+                    ),
+                  ],
+                ),
               ),
-              NavigationDestination(
-                icon: Icon(Icons.info_outline),
-                selectedIcon: Icon(Icons.info),
-                label: 'Info',
-                tooltip: 'Información de la aplicación',
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }

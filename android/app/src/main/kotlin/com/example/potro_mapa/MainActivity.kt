@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
@@ -17,10 +18,11 @@ class MainActivity : FlutterActivity() {
     private val locations by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
     private var pending: MethodChannel.Result? = null
     private var listener: LocationListener? = null
+    private var events: EventChannel.EventSink? = null
     private var best: Location? = null
     private val timeout = Runnable {
         val position = best
-        if (position == null) finish(error = "sin_posicion") else finish(position)
+        if (position == null) finish(error = "timeout") else finish(position)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -28,12 +30,22 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "potro_mapa/ubicacion")
             .setMethodCallHandler { call, result ->
                 when {
+                    call.method == "autorizada" ->
+                        result.success(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                    call.method == "cancelar" -> {
+                        finish(error = "cancelada")
+                        result.success(null)
+                    }
                     call.method != "obtenerActual" -> result.notImplemented()
                     pending != null -> result.error("ocupado", null, null)
                     else -> {
+                        if (events != null) finish(error = "cancelada")
                         pending = result
                         if (hasPermission()) {
                             locate()
+                        } else if (permissionWasDenied() &&
+                            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                            finish(error = "denegado_permanente")
                         } else {
                             requestPermissions(
                                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -43,7 +55,29 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "potro_mapa/ubicacion/eventos")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                    if (pending != null) {
+                        sink.error("ocupado", null, null)
+                        return
+                    }
+                    if (!hasPermission()) {
+                        sink.error("denegado", null, null)
+                        return
+                    }
+                    events = sink
+                    locate()
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    if (events != null) finish(error = "cancelada")
+                }
+            })
     }
+
+    private fun permissionWasDenied() =
+        getPreferences(MODE_PRIVATE).getBoolean("ubicacion_denegada", false)
 
     private fun hasPermission() =
         checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -52,14 +86,29 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == LOCATION_REQUEST && pending != null) {
-            if (hasPermission()) locate() else finish(error = "denegado")
+            val concedido = hasPermission()
+            if (grantResults.isNotEmpty()) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("ubicacion_denegada", !concedido).apply()
+            }
+            if (concedido) {
+                locate()
+            } else {
+                val permanente = grantResults.isNotEmpty() &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+                finish(error = if (permanente) "denegado_permanente" else "denegado")
+            }
         }
     }
 
     private fun locate() {
         val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-            .filter(locations::isProviderEnabled)
+        val siguiendo = events != null
+        val candidates = if (siguiendo && locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            listOf(LocationManager.GPS_PROVIDER)
+        } else {
+            listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+        }
+        val providers = candidates.filter(locations::isProviderEnabled)
         if (providers.isEmpty()) {
             finish(error = "desactivado")
             return
@@ -69,9 +118,28 @@ class MainActivity : FlutterActivity() {
             return
         }
         val currentListener = object : LocationListener {
+            private var lastEmission: Location? = null
+
             override fun onLocationChanged(location: Location) {
-                if (System.currentTimeMillis() - location.time > 30_000) return
-                if (!location.hasAccuracy() || location.accuracy <= 0) return
+                if (System.currentTimeMillis() - location.time !in -5_000L..30_000L) return
+                if (!location.latitude.isFinite() || !location.longitude.isFinite() ||
+                    location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0) return
+                if (!location.hasAccuracy() || !location.accuracy.isFinite() || location.accuracy <= 0) return
+                if (!hasPermission()) {
+                    finish(error = "denegado")
+                    return
+                }
+                if (siguiendo) {
+                    if (location.accuracy > 60) return
+                    val previous = lastEmission
+                    if (previous != null) {
+                        val age = location.time - previous.time
+                        if (age < 10_000 && (age < 4_000 || location.distanceTo(previous) < 8f)) return
+                    }
+                    lastEmission = location
+                    events?.success(datos(location))
+                    return
+                }
                 if (best?.let { location.accuracy < it.accuracy } != false) best = location
                 if (location.accuracy <= 60) finish(location)
             }
@@ -87,8 +155,10 @@ class MainActivity : FlutterActivity() {
         }
         listener = currentListener
         try {
-            providers.forEach { locations.requestLocationUpdates(it, 1_000L, 0f, currentListener, Looper.getMainLooper()) }
-            handler.postDelayed(timeout, 18_000)
+            val intervalo = if (siguiendo) 10_000L else 1_000L
+            // Las posiciones estacionarias también renuevan la vigencia.
+            providers.forEach { locations.requestLocationUpdates(it, intervalo, 0f, currentListener, Looper.getMainLooper()) }
+            if (!siguiendo) handler.postDelayed(timeout, 18_000)
         } catch (_: SecurityException) {
             finish(error = "denegado")
         } catch (_: IllegalArgumentException) {
@@ -98,25 +168,33 @@ class MainActivity : FlutterActivity() {
 
     private fun finish(location: Location? = null, error: String = "sin_posicion") {
         handler.removeCallbacks(timeout)
-        listener?.let(locations::removeUpdates)
+        listener?.let { runCatching { locations.removeUpdates(it) } }
         listener = null
         best = null
+        val sink = events
+        events = null
+        if (sink != null && error != "cancelada") {
+            sink.error(error, null, null)
+            sink.endOfStream()
+        }
         val result = pending
         pending = null
         if (location == null) {
             result?.error(error, null, null)
         } else {
-            result?.success(mapOf(
-                "lat" to location.latitude,
-                "lng" to location.longitude,
-                "precision" to location.accuracy.toDouble(),
-                "fecha" to location.time,
-            ))
+            result?.success(datos(location))
         }
     }
 
+    private fun datos(location: Location) = mapOf(
+        "lat" to location.latitude,
+        "lng" to location.longitude,
+        "precision" to location.accuracy.toDouble(),
+        "fecha" to location.time,
+    )
+
     override fun onStop() {
-        if (listener != null) finish()
+        if (listener != null) finish(error = "cancelada")
         super.onStop()
     }
 

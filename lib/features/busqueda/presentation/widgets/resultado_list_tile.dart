@@ -7,9 +7,14 @@ import '../../domain/entities/resultado_busqueda.dart';
 import '../../../mapa/presentation/widgets/preparar_destino.dart';
 
 class ResultadoListTile extends StatelessWidget {
-  const ResultadoListTile({super.key, required this.resultado});
+  const ResultadoListTile({
+    super.key,
+    required this.resultado,
+    this.cerrarPanel,
+  });
 
   final ResultadoBusqueda resultado;
+  final VoidCallback? cerrarPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -52,20 +57,16 @@ class ResultadoListTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: contexto.isEmpty ? null : Text(contexto),
-        trailing: edificioId == null
+        trailing: !esEdificio && edificioId == null
             ? const Icon(Icons.chevron_right)
             : IconButton(
                 tooltip: 'Cómo llegar a ${resultado.nombre}',
-                icon: const Icon(Icons.directions_walk),
-                onPressed: () => mostrarPreparacionRuta(context, (
-                  edificioId: edificioId,
-                  nombre: esEdificio || resultado.edificio.isEmpty
-                      ? resultado.nombre
-                      : '${resultado.nombre} · ${resultado.edificio}',
-                  espacioId: espacioId,
-                  piso: resultado.pisoNombre,
-                  indicaciones: null,
-                )),
+                icon: const Icon(Icons.directions),
+                onPressed: () => mostrarPreparacionRuta(
+                  context,
+                  destinoDeResultado(resultado),
+                  cerrarPanel: cerrarPanel,
+                ),
               ),
         onTap: () {
           FocusScope.of(context).unfocus();
