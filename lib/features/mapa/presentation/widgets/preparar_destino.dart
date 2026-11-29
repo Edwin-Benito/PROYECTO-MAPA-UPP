@@ -13,9 +13,8 @@ import '../../../busqueda/presentation/widgets/buscador_texto.dart';
 import '../../../busqueda/presentation/widgets/filtro_chips.dart';
 import '../../../espacio/presentation/viewmodels/espacio_viewmodel.dart';
 import '../../data/routing/accesos_ruta.dart';
-import '../../data/routing/cobertura_grafo.dart';
 import '../../data/ubicacion/ubicacion_movil.dart';
-import '../../data/routing/valhalla_routing_service.dart';
+import '../../data/routing/routing_providers.dart';
 import '../../domain/entities/edificio.dart';
 import '../../domain/repositories/routing_service.dart';
 import '../viewmodels/mapa_viewmodel.dart';
@@ -408,7 +407,7 @@ class _PanelRutaState extends ConsumerState<PanelRuta> {
                                 ),
                               if (gps.value case final posicion?)
                                 if (ref
-                                        .watch(coberturaGrafoProvider)
+                                        .watch(coberturaPreviaRutaProvider)
                                         ?.contiene(posicion.coordenadas) ==
                                     false) ...[
                                   _EstadoGps(
@@ -841,14 +840,15 @@ class _ResumenRuta extends ConsumerWidget {
     final edificios = ref.watch(edificiosCampusProvider);
     final puntos = accesos.value ?? {};
     final catalogo = edificios.value ?? const <Edificio>[];
-    final cobertura = ref.watch(coberturaGrafoProvider);
-    final configurado =
-        ref.watch(urlValhallaProvider) != null && cobertura != null;
+    final cobertura = ref.watch(coberturaPreviaRutaProvider);
+    final errorConfiguracion = ref.watch(configuracionRutaProvider);
+    final usaMotorOffline = ref.watch(motorRutaProvider) == MotorRuta.offline;
     final gps = estado.origenGps
         ? ref.watch(posicionActualProvider).value
         : null;
     final gpsUtilizable =
-        gps != null && cobertura?.contiene(gps.coordenadas) == true;
+        gps != null &&
+        (usaMotorOffline || cobertura?.contiene(gps.coordenadas) == true);
     final destino = estado.destino;
     final origen = estado.origenCatalogo;
     final ruta = estado.ruta.value;
@@ -875,7 +875,7 @@ class _ResumenRuta extends ConsumerWidget {
                     null));
     final mismoEdificio = estado.mismoEdificio;
     final puedeCalcular =
-        configurado &&
+        errorConfiguracion == null &&
         !faltanAccesos &&
         !datosCargando &&
         !accesos.hasError &&
@@ -890,8 +890,12 @@ class _ResumenRuta extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!mismoEdificio && !configurado)
-          const _Aviso('El motor de rutas requiere una conexión configurada.'),
+        if (!mismoEdificio && errorConfiguracion != null)
+          _Aviso(
+            errorConfiguracion == TipoErrorRuta.configuracion
+                ? 'El motor de rutas requiere una conexión configurada.'
+                : ErrorRuta(errorConfiguracion).mensaje,
+          ),
         if (!mismoEdificio && faltanAccesos)
           const _Aviso(
             'Acceso exterior pendiente de verificar para el origen o destino.',

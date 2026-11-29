@@ -7,7 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:potro_mapa/features/mapa/data/routing/accesos_ruta.dart';
-import 'package:potro_mapa/features/mapa/data/routing/cobertura_grafo.dart';
 import 'package:potro_mapa/features/mapa/data/routing/valhalla_routing_service.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
 import 'package:potro_mapa/features/mapa/domain/repositories/routing_service.dart';

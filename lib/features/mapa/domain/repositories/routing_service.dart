@@ -61,12 +61,33 @@ typedef InstruccionRuta = ({
   Duration duracion,
 });
 
-typedef ResultadoRuta = ({
-  List<LatLng> geometria,
-  double distanciaMetros,
-  Duration duracion,
-  List<InstruccionRuta> instrucciones,
+enum MotorRuta { http, offline }
+
+typedef ContextoRuta = ({
+  LatLng origen,
+  LatLng destino,
+  CoberturaGrafo cobertura,
+  MotorRuta motor,
 });
+
+final class ResultadoRuta {
+  const ResultadoRuta({
+    required this.geometria,
+    required this.distanciaMetros,
+    required this.duracion,
+    required this.instrucciones,
+    this.contexto,
+  });
+
+  final List<LatLng> geometria;
+  final double distanciaMetros;
+  final Duration duracion;
+  final List<InstruccionRuta> instrucciones;
+  final ContextoRuta? contexto;
+
+  LatLng get origenAjustado => geometria.first;
+  LatLng get destinoAjustado => geometria.last;
+}
 
 /// Una implementación devuelve geometría peatonal o comunica un error.
 abstract interface class RoutingService {
@@ -87,6 +108,12 @@ enum TipoErrorRuta {
   distanciaMaxima,
   sinCaminosCercanos,
   solicitudInvalida,
+  plataformaNoCompatible,
+  motorLocalNoIncluido,
+  motorLocalNoDisponible,
+  grafoAusente,
+  grafoCorrupto,
+  grafoIncompatible,
 }
 
 final class ErrorRuta implements Exception {
@@ -112,5 +139,51 @@ final class ErrorRuta implements Exception {
       'No hay caminos peatonales adecuados cerca de uno de los puntos.',
     TipoErrorRuta.solicitudInvalida =>
       'Las coordenadas o la solicitud de ruta son inválidas.',
+    TipoErrorRuta.plataformaNoCompatible =>
+      'El motor offline experimental solo está disponible en Android.',
+    TipoErrorRuta.motorLocalNoIncluido =>
+      'Instala una compilación Android con el motor offline experimental.',
+    TipoErrorRuta.motorLocalNoDisponible =>
+      'No se pudo usar el motor offline. Vuelve a intentar.',
+    TipoErrorRuta.grafoAusente => 'Faltan archivos del grafo offline.',
+    TipoErrorRuta.grafoCorrupto => 'El grafo offline está dañado.',
+    TipoErrorRuta.grafoIncompatible =>
+      'La versión del grafo offline no es compatible con este motor.',
   };
+}
+
+/// Envolvente de extracción asociada al SHA-256 del PBF o del tar local. La red puede
+/// tener discontinuidades dentro del rectángulo.
+final class CoberturaGrafo {
+  const CoberturaGrafo._(this.version, this.suroeste, this.noreste);
+  final String version;
+  final LatLng suroeste, noreste;
+
+  static CoberturaGrafo? leer(String version, String bbox) {
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(version)) return null;
+    final partes = bbox.split(',').map(double.tryParse).toList();
+    if (partes case [
+      final double oeste,
+      final double sur,
+      final double este,
+      final double norte,
+    ]) {
+      final so = LatLng(sur, oeste);
+      final ne = LatLng(norte, este);
+      if (coordenadaValida(so) &&
+          coordenadaValida(ne) &&
+          oeste < este &&
+          sur < norte) {
+        return CoberturaGrafo._(version, so, ne);
+      }
+    }
+    return null;
+  }
+
+  bool contiene(LatLng punto) =>
+      coordenadaValida(punto) &&
+      punto.latitude >= suroeste.latitude &&
+      punto.latitude <= noreste.latitude &&
+      punto.longitude >= suroeste.longitude &&
+      punto.longitude <= noreste.longitude;
 }

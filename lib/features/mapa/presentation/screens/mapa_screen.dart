@@ -10,7 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/tema/tema.dart';
 import '../../../../core/tema/tema_mapa.dart';
-import '../../data/routing/cobertura_grafo.dart';
+import '../../data/routing/routing_providers.dart';
 import '../../data/ubicacion/ubicacion_movil.dart';
 import '../../domain/entities/edificio.dart';
 import '../../domain/repositories/routing_service.dart';
@@ -179,7 +179,7 @@ class _MapaScreenState extends ConsumerState<MapaScreen> {
     await ref.read(posicionActualProvider.notifier).obtener();
     if (!mounted) return;
     final resultado = ref.read(posicionActualProvider);
-    final cobertura = ref.read(coberturaGrafoProvider);
+    final cobertura = ref.read(coberturaPreviaRutaProvider);
     final gps = resultado.value;
     final campus = ref.read(_geografiaCampusProvider).value;
     final mensaje = switch (resultado.error) {

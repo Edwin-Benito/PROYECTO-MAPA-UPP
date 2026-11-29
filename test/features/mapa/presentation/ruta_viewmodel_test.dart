@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:potro_mapa/features/mapa/data/routing/accesos_ruta.dart';
-import 'package:potro_mapa/features/mapa/data/routing/valhalla_routing_service.dart';
+import 'package:potro_mapa/features/mapa/data/routing/routing_providers.dart';
 import 'package:potro_mapa/features/mapa/data/ubicacion/ubicacion_movil.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
 import 'package:potro_mapa/features/mapa/domain/repositories/routing_service.dart';
@@ -35,7 +35,7 @@ const _aula = DestinoCatalogo(
   nivel: 2,
   indicaciones: 'Sube por la escalera.',
 );
-const _ruta = (
+const _ruta = ResultadoRuta(
   geometria: [LatLng(19.9787, -98.6862), LatLng(19.9801, -98.6838)],
   distanciaMetros: 200.0,
   duracion: Duration(minutes: 3),

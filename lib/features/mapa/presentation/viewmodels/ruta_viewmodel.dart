@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/routing/accesos_ruta.dart';
-import '../../data/routing/valhalla_routing_service.dart';
+import '../../data/routing/routing_providers.dart';
 import '../../data/ubicacion/ubicacion_movil.dart';
 import '../../domain/repositories/routing_service.dart';
 import 'mapa_viewmodel.dart';

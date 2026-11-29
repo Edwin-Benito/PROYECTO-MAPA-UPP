@@ -118,3 +118,36 @@ git diff --check
 ```
 
 Usa los comandos de [ROUTING_ENGINE.md](ROUTING_ENGINE.md#fase-3b1--espacios-cobertura-y-ubicación) para ejecutar Valhalla y la app en el emulador. Centra la ubicación, calcula la ruta, desplaza el mapa y minimiza o expande la hoja. Envía otra posición al emulador con `adb -s emulator-5554 emu geo fix -98.6838013473 19.9801337403` y verifica que se mueve el caballo sin mover la cámara ni el origen de la ruta previa. Comprueba «Volver a calcular», cambia el estilo y lleva la app a segundo plano. Usa TalkBack o VoiceOver para recorrer ambas variantes compactas y el selector al 200 %.
+
+## Fase 3C.1 · Investigación y decisión sobre navegación offline
+
+- Se documentaron la API nativa, las dependencias, la compatibilidad móvil pendiente, los presupuestos y el plan de prueba en [NAVEGACION_OFFLINE.md](docs/arquitectura/NAVEGACION_OFFLINE.md). Se verificaron el tar indexado de 30 720 bytes y las sondas HTTP archivadas, incluida la ruta técnica de 414 m hacia Biblioteca.
+- Para 3C.2 se propone probar Valhalla Mobile 0.6.6 por canales de plataforma, primero en Android arm64 sin red. Quedan por verificar la revisión del motor en los binarios, la paridad de tiles, Android con páginas de 16 KB y la viabilidad en iOS. El paquete Swift exige iOS 16.4 y el proyecto declara 15.0. Si el binario publicado bloquea la adopción, se evaluará Valhalla 3.9.3 con ABI C y Dart FFI.
+- El inventario de Ubuntu confirmó NDK r28c y CMake 3.22.1, con 12 GiB libres y el swap prácticamente ocupado. ADB y Docker quedaron bloqueados por sus sockets en el sandbox. La fase fue documental, sin compilación ni ejecución de un motor móvil. La verificación de cartografía y accesos de la fase 3A continúa pendiente.
+
+## Fase 3C.2 · Prueba Android abierta
+
+- Se verificó el SHA-256 del tar 3.9.3 de 30 720 bytes con tres tiles e índice. Valhalla Mobile 0.6.6 apunta a upstream 3.9.2. Su capacidad para leer el grafo de referencia sigue pendiente.
+- Se implementó el verificador independiente en [poc_mobile](tools/routing/poc_mobile/README.md) y se comprobaron cuatro casos con fixtures sintéticas de ABI, alineación y grafo. Maven Central quedó bloqueado por DNS en el sandbox y ADB por permisos de socket. La app, el APK, la inicialización, las sondas offline y los perfiles de rendimiento se detuvieron en el punto de control previo al prototipo.
+- El siguiente paso era inspeccionar el POM y AAR exactos en Ubuntu mediante los comandos de [prevalidación](tools/routing/poc_mobile/README.md#artefactos-y-toolchain).
+
+### Continuación 3C.2 · Puente Android y validación local
+
+- Con los artefactos aportados se verificaron los hashes, el POM, la API Kotlin/JVM y la alineación ELF de ARM64 y x86_64. El verificador fuerza `LC_ALL=C` y preserva los diagnósticos de readelf. El prototipo Flutter/Kotlin independiente usa el tar privado, las sondas archivadas, errores diferenciados y 30 mediciones calientes. Los comandos y el formato de informe están en el [README del PoC](tools/routing/poc_mobile/README.md).
+- Pasaron el análisis, seis pruebas Python, cinco comprobaciones Dart directas, la compilación aislada del puente y la conversión D8 del AAR con Java 17. Flutter test, Gradle y ADB quedaron bloqueados por el sandbox. Un stripping diagnóstico redujo el ELF ARM64 de 133 191 576 a 7 593 200 bytes, pendiente de verificar en el APK.
+- La fase permanece abierta hasta compilar, medir el APK y demostrar las tres rutas del tar 3.9.3 en un teléfono Android sin conexión. El prototipo no modifica la app principal.
+
+### Consolidación 3C.2 · Viabilidad aprobada en emulador
+
+- Se verificaron los archivos locales de evidencia. Android 14 x86_64, API 34 y páginas de 4096 bytes ejecutó Valhalla Mobile 0.6.6 (núcleo 3.9.2) con el tar 3.9.3. El informe registra modo avión y el APK del PoC carece de permiso Internet. `offline-evidence.txt` contiene solo el encabezado. Wi-Fi desactivado y ausencia de red predeterminada también fueron reportados por el desarrollador.
+- El comparador volvió a confirmar paridad HTTP en geometría, maniobras, distancia, duración y extremos. Resultados de las sondas: 414 m / 292,401 s / 10, 308 m / 217,432 s / 4 y 1 609 m / 1 136,329 s / 3. El ajuste de Biblioteca de 20,99 m queda pendiente de corrección cartográfica.
+- Inicialización de 422,550447 ms y primera ruta de 498,083813 ms desde el inicio. Treinta consultas calientes, con p50 de 0,675311 ms y p95 de 3,542542 ms. El incremento entre el PSS inicial y el externo final fue de ~41,09 MiB. El APK ARM64 añadió ~8,69 MiB respecto a su base. Ambos APK pasaron la inspección ELF y ZIP de 16 KB. Sigue pendiente ejecutar en ARM64 físico y con páginas de 16 KB.
+- Cinco negativos esperados. `no_route` se omitió por falta de puntos adecuados. `graph_incompatible` prueba metadatos. El desarrollador confirmó compilación con Java 17, seis pruebas Python, cinco Flutter y análisis limpio del PoC. Persiste su aviso de migración a Built-in Kotlin. [Registros completos](docs/arquitectura/NAVEGACION_OFFLINE.md#10-resultados-consolidados-de-3c2).
+
+## Fase 3C.3 · Cierre funcional en emulador Android
+
+- El desarrollador validó ambos APK en Android 14 x86_64. Offline calculó las rutas de 414 m y 308 m con el servidor detenido y el emulador sin red. HTTP superó las comprobaciones de regresión (9/9), indisponibilidad (6/6) y recuperación sin reinicio (4/4). HTTP sigue siendo predeterminado. El modo offline es explícito y la app conserva `INTERNET` para Mapbox y Supabase.
+- El desarrollador reportó 89/89 con `TMPDIR="$HOME/.cache/potro-flutter-tmp" flutter test --concurrency=1`, y 27 observaciones informativas sin errores ni advertencias con `flutter analyze`. También ejecutó las comprobaciones KML/GeoJSON y Git. La compilación local pasó con la corrección de AGP 9.3.1 que entrega el directorio de assets como `File` y conserva la dependencia de preparación. Se mantiene esa solución y queda evaluar la Variant API.
+- En este cierre se verificaron directamente los hashes, tamaños, permisos, alineación ZIP y contenidos de ambos APK, incluido el tar 3.9.3. Pasaron el comparador del PoC, sus seis pruebas Python, KML/GeoJSON, `git diff --check` y `dart analyze` (27 informativas, sin advertencias ni errores). La ejecución dirigida de Flutter quedó bloqueada por el directorio de caché del SDK montado en solo lectura. Los APK ya generados sirvieron como evidencia, sin recompilar ni repetir la ejecución en el emulador.
+- El entorno del desarrollador presentó cuota insuficiente en `/tmp`, poco almacenamiento interno en el emulador y en SSD, procesos de prueba residuales y presión de swap. El directorio temporal alternativo, la instalación limpia y el reinicio permitieron completar las pruebas. El desarrollador reportó 9,1 GiB de RAM disponible, swap libre y 7,8 GiB en raíz antes de iniciar el emulador.
+- La auditoría conservó el código y la corrección Gradle existentes. El cierre cubre el emulador validado. Siguen pendientes ARM64 físico, ejecución real de 16 KB, distribución y pruebas prolongadas. La fase 3C.4 queda sin iniciar. [Configuración reproducible, matriz de evidencias y pendientes](ROUTING_ENGINE.md#fase-3c3--motor-android-offline-experimental).

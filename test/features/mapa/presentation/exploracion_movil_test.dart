@@ -73,7 +73,7 @@ class _BusquedaCampus implements BusquedaRepository {
   Future<List<TipoEspacio>> obtenerTiposEspacio() async => [];
 }
 
-const _rutaPrueba = (
+const _rutaPrueba = ResultadoRuta(
   geometria: [LatLng(19.9787, -98.6862), LatLng(19.9801, -98.6838)],
   distanciaMetros: 414.0,
   duracion: Duration(minutes: 5),

@@ -285,3 +285,155 @@ iOS usa el mismo manifiesto y el endpoint privado HTTPS documentado arriba.
 Queda pendiente comprobar físicamente los accesos, el tema nativo Android,
 las atribuciones, el encuadre GPS y la restauración de capas al cambiar el
 estilo en Android e iOS.
+
+## Fase 3C.3 · Motor Android offline experimental
+
+**Cierre funcional en emulador Android 14 x86_64 (API 34, páginas de
+4096 bytes).** HTTP sigue siendo el modo predeterminado. Las validaciones
+físicas y de distribución siguen pendientes.
+
+`RoutingService` admite Valhalla HTTP y Valhalla Mobile 0.6.6. Ambos usan la
+misma solicitud peatonal en español, el mismo parser y los mismos modelos.
+El resultado conserva los puntos solicitados, los extremos ajustados, la
+envolvente y su hash, la geometría, las maniobras y el motor. La cobertura
+HTTP se identifica por el PBF y la offline por el tar. La envolvente no
+garantiza conectividad ni valida un acceso.
+
+En Android, el canal `potro_mapa/rutas_offline` inicia un actor en el primer
+cálculo. Comparte la inicialización, serializa JNI fuera del hilo de
+interfaz y libera el actor al desacoplar el motor Flutter. El ViewModel
+sigue descartando resultados obsoletos aunque JNI termine un cálculo ya
+iniciado. El build experimental empaqueta
+únicamente una copia del grafo provisional 3.9.3, con tres tiles e índice.
+La preparación comprueba el hash y Android verifica el archivo privado
+antes de abrirlo. Si la copia privada está dañada, Android la restaura
+atómicamente desde el APK. El actor usa el tar local y tiene desactivados
+los tiles remotos. Se conservan los permisos de red de Mapbox y Supabase.
+
+### Compilar y ejecutar en micro_ai
+
+Desde la raíz del proyecto, con el `config.env` existente, el grafo
+validado en `routing/data/graph/` y Java 17. Ejecuta una compilación a la
+vez. Usa el identificador que reporte `flutter devices` si difiere de
+`emulator-5554`.
+
+```bash
+export JAVA_HOME="$HOME/development/jdk17"
+export PATH="$JAVA_HOME/bin:$PATH"
+export GRADLE_OPTS="-Dorg.gradle.workers.max=2 -Dorg.gradle.jvmargs=-Xmx2g"
+
+flutter pub get
+flutter analyze --no-fatal-infos
+mkdir -p "$HOME/.cache/potro-flutter-tmp"
+TMPDIR="$HOME/.cache/potro-flutter-tmp" flutter test --concurrency=1
+python3 tools/kml_a_geojson.py --check
+git diff --check
+
+flutter emulators --launch micro_ai
+flutter devices
+adb -s emulator-5554 shell getprop ro.product.cpu.abilist
+adb -s emulator-5554 shell getconf PAGE_SIZE
+adb -s emulator-5554 emu geo fix -98.6828264000 19.9816646500
+
+ORG_GRADLE_PROJECT_valhallaOffline=maven flutter run --debug -d emulator-5554 \
+  --dart-define=VALHALLA_ENGINE=offline --dart-define=VALHALLA_TEST_ACCESS=true
+```
+
+La resolución preferida usa Maven Central con versiones fijas. Si la
+descarga del wrapper falla, reutiliza el AAR verificado del PoC mediante
+este comando. Gradle valida su SHA-256. Los módulos transitivos se
+resuelven con los repositorios habituales o con sus cachés locales.
+
+```bash
+ORG_GRADLE_PROJECT_valhallaOffline=local flutter run --debug -d emulator-5554 \
+  --dart-define=VALHALLA_ENGINE=offline --dart-define=VALHALLA_TEST_ACCESS=true
+```
+
+`VALHALLA_ENGINE=http` o la ausencia de esa opción mantienen HTTP. Sin
+`ORG_GRADLE_PROJECT_valhallaOffline`, el APK excluye el wrapper y el tar.
+Solicitar `offline` en ese APK produce un error tipado. En iOS se comunica
+que la plataforma no está disponible para offline sin invocar Android.
+El mínimo de iOS permanece en 15.0. La integración para macOS/Xcode y la
+evaluación del mínimo 16.4 del paquete Swift quedan pendientes. El modo
+offline no cambia automáticamente a HTTP ante fallos.
+
+Para generar los APK debug de validación, ejecuta los builds en serie y
+conserva cada salida con un nombre distinto antes del siguiente build.
+Los candidatos de acceso requieren debug y la bandera explícita. Quita
+la bandera para la comprobación de restricciones.
+
+```bash
+apk_dir=$(mktemp -d tools/routing/poc_mobile/.local/build-3c3.XXXXXX)
+ORG_GRADLE_PROJECT_valhallaOffline=local flutter build apk --debug \
+  --dart-define=VALHALLA_ENGINE=offline --dart-define=VALHALLA_TEST_ACCESS=true
+cp build/app/outputs/flutter-apk/app-debug.apk "$apk_dir/potro-mapa-offline-debug.apk"
+python3 tools/routing/mobile_config.py routing/data/graph/metrics.json > routing/data/valhalla-mobile.json
+ORG_GRADLE_PROJECT_valhallaOffline=off flutter build apk --debug \
+  --dart-define=VALHALLA_ENGINE=http --dart-define=VALHALLA_TEST_ACCESS=true \
+  --dart-define-from-file=routing/data/valhalla-mobile.json \
+  --dart-define=VALHALLA_BASE_URL=http://10.0.2.2:8002
+cp build/app/outputs/flutter-apk/app-debug.apk "$apk_dir/potro-mapa-http-debug.apk"
+```
+
+**Gradle.** El desarrollador compiló con AGP 9.3.1 tras cambiar el
+registro a `sourceSets["main"].assets.srcDir(offlineAssets.get().asFile)`.
+Así AGP recibe un `File`. La relación productor-consumidor queda
+declarada por separado. Las tareas `merge*Assets` dependen de
+`prepareRoutingAssets`, que declara los insumos y el directorio de
+salida. El directorio es común a las variantes y el enlace depende de
+los nombres de tareas. Queda evaluar la Variant API para registrar los
+assets generados por variante con su productor asociado.
+
+### Evidencia y criterios de cierre
+
+Los dos APK se inspeccionaron directamente en
+`tools/routing/poc_mobile/.local/`. Ambos conservan `INTERNET`, superaron
+`zipalign -c -P 16 4` y carecen de entradas ZIP duplicadas.
+
+| APK debug | Tamaño (bytes) | SHA-256 |
+| --- | ---: | --- |
+| `potro-mapa-offline-x86_64-debug.apk` | 187123569 | `fc09a388a159537eaace145a0bd89d6fd47ff5d48f224154a4a4384e5738987e` |
+| `potro-mapa-http-x86_64-debug.apk` | 187122835 | `24750ba6615b4a0fbc78749227764089116d3d3f9065689e58164e52b6e1f6d5` |
+
+El APK offline contiene el wrapper para `arm64-v8a` y `x86_64` y un tar
+idéntico al original, con tres tiles e índice, 30 720 bytes y SHA-256
+`3f64df79e79facf89e0ee6dffd870bcb850d8f2cbf8bf31e651939dce4881358`.
+El APK HTTP excluye el wrapper y `assets/routing_offline/`. La
+diferencia de 734 bytes entre APK debug queda abierta para análisis de
+empaquetado por ABI. El total de los APK no permite cuantificar por sí
+solo el impacto del motor sobre una distribución por ABI.
+
+| Comprobación | Tipo de evidencia | Resultado |
+| --- | --- | --- |
+| Contrato de ambos motores, tres fixtures, inicialización, errores, cobertura, iOS y ausencia de fallback | Pruebas automatizadas locales | 89/89 en la suite comunicada por el desarrollador. Los tests del canal simulan el puente nativo. |
+| Destino obsoleto y accesos sin verificar | Pruebas automatizadas locales y auditoría de código | El ViewModel descarta respuestas obsoletas. Las pruebas excluyen los diez accesos por defecto y limitan la excepción a dos candidatos con la bandera de laboratorio. Pendiente la comprobación funcional sin bandera. |
+| Compilación, instalación y separación HTTP/offline | Confirmación del desarrollador e inspección directa de APK | Ambos instalados en API 34. Hashes, ABIs, assets, permisos y alineación ZIP verificados. |
+| Cálculo offline con Docker detenido | Registros Android comunicados por el desarrollador y confirmación funcional | Modo avión, Wi-Fi apagado y sin red predeterminada. Carga de tres tiles y ejecución de `algorithm::bidirectional_a*`. |
+| DOC-1 y GPS simulado hacia Biblioteca | Confirmación visual del desarrollador | 414 m / ~292 s / 10 maniobras y 308 m / ~217 s / 4 maniobras. Geometría, instrucciones, guiado manual, hoja, minimización, cambio de destino, rechazo fuera de cobertura y recuperación. Sin cierres inesperados observados. La tercera sonda de 1 609 m corresponde al PoC y los fixtures. |
+| Regresión de HTTP | Confirmación visual del desarrollador | 9/9. Inicio, mapa y catálogo, las dos rutas de referencia, geometría, instrucciones, guiado, hoja y cambio de destino. |
+| Servidor HTTP detenido con el emulador conectado | Confirmación visual del desarrollador | 6/6. La app siguió abierta con mapa y catálogo operativos. Mostró «No hay conexión con el motor de rutas.». Permitió cancelar o cambiar el destino sin generar una ruta ni activar offline. |
+| Recuperación de HTTP | Confirmación visual y extracto de registros del servidor aportados por el desarrollador | 4/4. Recuperó el cálculo sin reiniciar la app. Ruta de 605 m y ~8 min hacia Docencia 1. `GET /status` y `POST /route` devolvieron 200. El intervalo del POST fue ~36 ms en el servidor. |
+| Dispositivos físicos, estabilidad y empaquetado | Pendiente | ARM64 físico, ejecución real en Android de 16 KB, rendimiento y memoria controlados, estabilidad prolongada, posibles fugas, tamaño por ABI y tamaño instalado. |
+| Cobertura y cartografía | Pendiente | Caso reproducible `no_route` con el grafo real, incompatibilidad binaria real y corrección del ajuste de 20,99 m hacia Biblioteca. El negativo de incompatibilidad del PoC comprueba los metadatos. |
+| Funciones posteriores | No aplicable al cierre 3C.3 | Integración nativa iOS, gestión versionada del grafo, actualización atómica y rollback (3C.4), y arranque con mapa y catálogo persistidos sin red. |
+
+Las capturas de las pruebas HTTP se comunicaron en conversación. Los
+registros y capturas de la app principal no se encontraron en
+`.local/`. Los informes existentes de rutas y comparaciones en ese
+directorio pertenecen al PoC.
+
+**Memoria de la app principal.** Lecturas debug aportadas por el
+desarrollador en sesiones distintas del emulador x86_64.
+
+| Métrica (KiB) | HTTP | Offline |
+| --- | ---: | ---: |
+| PSS total | 379519 | 415643 |
+| RSS total | 379632 | 431020 |
+| Native Heap PSS | 82696 | 117617 |
+| Swap PSS | 97822 | 91993 |
+
+El PSS difirió en 36 124 KiB (~35,28 MiB, 9,52 % respecto a HTTP).
+Las condiciones de las sesiones impiden atribuir toda esa diferencia a
+Valhalla. Las cifras de inicialización, latencia y APK ARM64 profile del
+[PoC](docs/arquitectura/NAVEGACION_OFFLINE.md#10-resultados-consolidados-de-3c2)
+corresponden al prototipo independiente.

@@ -14,6 +14,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var rutasOffline: CanalRutasOffline? = null
     private val handler = Handler(Looper.getMainLooper())
     private val locations by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
     private var pending: MethodChannel.Result? = null
@@ -27,6 +28,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        rutasOffline?.close()
+        rutasOffline = CanalRutasOffline(applicationContext, flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "potro_mapa/ubicacion")
             .setMethodCallHandler { call, result ->
                 when {
@@ -74,6 +77,12 @@ class MainActivity : FlutterActivity() {
                     if (events != null) finish(error = "cancelada")
                 }
             })
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        rutasOffline?.close()
+        rutasOffline = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun permissionWasDenied() =
