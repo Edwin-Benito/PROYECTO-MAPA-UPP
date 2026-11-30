@@ -24,6 +24,7 @@ android {
     )
     if (includesOffline) {
         sourceSets["main"].assets.srcDir(offlineAssets.get().asFile)
+        sourceSets["test"].kotlin.srcDir("src/testOffline/kotlin")
         packaging.jniLibs.excludes.addAll(
             listOf("lib/armeabi-v7a/libvalhalla-wrapper.so", "lib/x86/libvalhalla-wrapper.so")
         )
@@ -64,7 +65,8 @@ if (includesOffline) {
         commandLine("python3", routingTools.resolve("prepare.py"), "--android-assets", offlineAssets.get().asFile)
         inputs.files(
             routingTools.resolve("prepare.py"), routingTools.resolve("preflight.py"),
-            graph.resolve("tiles.tar"), graph.resolve("valhalla.json"), graph.resolve("metrics.json")
+            graph.resolve("tiles.tar"), graph.resolve("valhalla.json"), graph.resolve("metrics.json"),
+            repoDir.resolve("test/features/mapa/data/fixtures/valhalla_probes.json")
         )
         outputs.dir(offlineAssets)
     }
@@ -106,6 +108,8 @@ dependencies {
         } else {
             implementation("io.github.rallista:valhalla-mobile:0.6.6")
         }
+        implementation("com.squareup.moshi:moshi:1.15.1")
+        testImplementation("junit:junit:4.12")
         // La publicación declara estos tipos de la API en el scope runtime.
         implementation("io.github.rallista:valhalla-models:0.6.0")
         implementation("io.github.rallista:valhalla-models-config:0.6.0")

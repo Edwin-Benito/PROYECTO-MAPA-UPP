@@ -155,11 +155,21 @@ final class ErrorRuta implements Exception {
 /// Envolvente de extracción asociada al SHA-256 del PBF o del tar local. La red puede
 /// tener discontinuidades dentro del rectángulo.
 final class CoberturaGrafo {
-  const CoberturaGrafo._(this.version, this.suroeste, this.noreste);
+  const CoberturaGrafo._(
+    this.version,
+    this.suroeste,
+    this.noreste,
+    this.distribucion,
+  );
   final String version;
   final LatLng suroeste, noreste;
+  final int? distribucion;
 
-  static CoberturaGrafo? leer(String version, String bbox) {
+  static CoberturaGrafo? leer(
+    String version,
+    String bbox, {
+    int? distribucion,
+  }) {
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(version)) return null;
     final partes = bbox.split(',').map(double.tryParse).toList();
     if (partes case [
@@ -174,7 +184,7 @@ final class CoberturaGrafo {
           coordenadaValida(ne) &&
           oeste < este &&
           sur < norte) {
-        return CoberturaGrafo._(version, so, ne);
+        return CoberturaGrafo._(version, so, ne, distribucion);
       }
     }
     return null;

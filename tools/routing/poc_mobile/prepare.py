@@ -26,7 +26,19 @@ def main():
     manifest = {"graph_version": "3.9.3", "sha256": info["sha256"], "bbox": metrics["bbox_wgs84"]}
     output = args.android_assets / "routing_offline" if args.android_assets else OUT
     payloads = {"config": config, "manifest": manifest}
-    if args.android_assets is None:
+    if args.android_assets is not None:
+        fixtures = ROOT / "test/features/mapa/data/fixtures/valhalla_probes.json"
+        points = json.loads(fixtures.read_text())["control-red"]["request"]["locations"]
+        payloads["manifest"] = {
+            "schema": 1, "graph_id": "potro-campus", "version": 1,
+            "engine": "valhalla", "generator": "3.9.3", "wrapper": "0.6.6",
+            "native": "3.9.2", "profile": "pedestrian", "bbox": manifest["bbox"],
+            "artifact": {"name": "tiles.tar", "size": graph.stat().st_size, "sha256": info["sha256"]},
+            "key_id": "apk",
+            "probe": {label: [point["lon"], point["lat"]]
+                      for label, point in zip(("from", "to"), points)},
+        }
+    else:
         references = DATA / "probes/run-3fqh13zt"
         payloads["requests"] = {
             case: json.loads((references / f"{case}.route.request.json").read_text())["body"]

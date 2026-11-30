@@ -437,3 +437,250 @@ Las condiciones de las sesiones impiden atribuir toda esa diferencia a
 Valhalla. Las cifras de inicialización, latencia y APK ARM64 profile del
 [PoC](docs/arquitectura/NAVEGACION_OFFLINE.md#10-resultados-consolidados-de-3c2)
 corresponden al prototipo independiente.
+
+## Fase 3C.4 · Actualización y rollback del grafo
+
+La app principal conserva su interfaz. La versión, origen, progreso,
+errores y recuperación se consultan con `grafoOfflineViewModelProvider`.
+Para gestionar el grafo usa su notificador, que aplica el bloqueo de
+guiado. El repositorio Kotlin verifica los paquetes y usa la cola serial
+del actor para activarlos. El contrato del manifest y los detalles
+de persistencia están en [NAVEGACION_OFFLINE.md](docs/arquitectura/NAVEGACION_OFFLINE.md#12-repositorio-android-de-grafos--3c4).
+
+La distribución de laboratorio exige APK debug, clave pública local
+y URL explícita. El cliente admite HTTP o HTTPS únicamente en
+`127.0.0.1` y `10.0.2.2` con puerto explícito. No sigue redirecciones,
+no usa proxy y rechaza respuestas distintas de 200, rangos y
+codificación distinta de identity. La distribución de producción sigue
+deshabilitada. Cualquier proveedor futuro deberá usar HTTPS y fijar
+las claves y destinos autorizados.
+
+### Laboratorio local
+
+Desde la raíz de Potro Mapa, con el tar original disponible. Crea una clave
+para este ensayo y conserva el directorio mientras validas persistencia.
+Si ya tienes la clave pública de un laboratorio previo, no la sobrescribas
+sin conservar primero su par. El servidor solo publica `publish/`.
+
+```bash
+set -e
+umask 077
+lab_dir=$(mktemp -d tools/routing/poc_mobile/.local/graph-lab.XXXXXX)
+mkdir -p "$lab_dir/publish" android/app/src/debug/assets
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$lab_dir/lab.pem"
+test ! -e android/app/src/debug/assets/valhalla_lab_key.der
+openssl pkey -in "$lab_dir/lab.pem" -pubout -outform DER   -out android/app/src/debug/assets/valhalla_lab_key.der
+python3 tools/routing/poc_mobile/prepare.py --android-assets "$lab_dir/seed"
+python3 tools/routing/graph_package.py "$lab_dir/seed/routing_offline"   "$lab_dir/publish/v2" --version 2 --lab-private-key "$lab_dir/lab.pem"
+python3 -m http.server 8090 --bind 127.0.0.1 --directory "$lab_dir/publish"
+```
+
+En otra terminal, ejecuta el punto de entrada de laboratorio. Usa
+`maven` si no tienes el AAR local. El escenario solicita una ruta con v1 mientras la preparación está
+pendiente y vuelve a calcular tras activar v2. Las dos
+versiones llevan los mismos tiles y la sonda de 1609 m. Este escenario
+prueba el mecanismo de actualización con una sola cartografía.
+
+```bash
+ORG_GRADLE_PROJECT_valhallaOffline=local flutter run --debug   -d emulator-5554 -t tools/routing/graph_lab.dart   --dart-define=VALHALLA_ENGINE=offline   --dart-define=GRAPH_LAB_ACTION=activate   --dart-define=GRAPH_LAB_URL=http://10.0.2.2:8090/v2/
+```
+
+Antes de activar, puedes ejecutar con `GRAPH_LAB_ACTION=prepare`.
+Fuerza el cierre del proceso en el emulador de pruebas y vuelve a abrir
+con `GRAPH_LAB_ACTION=status`. La versión activa se conserva y el
+candidato abandonado se descarta. Después repite con `activate`.
+
+Espera `GRAFO LAB OK activate activa=2 anterior=1`. Detén el servidor.
+Vuelve a ejecutar con `GRAPH_LAB_ACTION=status` para comprobar
+persistencia fuera de red. Repite con `GRAPH_LAB_ACTION=rollback` para
+volver a v1. Con servidor restablecido el mismo paquete v2 debe recibir
+`versionRepetida` tras rollback. Para otro candidato, prepara un
+directorio nuevo con una versión superior. Comprueba también la app
+principal con el punto de entrada habitual y el servidor Valhalla
+detenido, usando las rutas de 414 m y 308 m autorizadas para laboratorio.
+Conserva la clave pública mientras debas validar versiones firmadas.
+
+### Comprobaciones
+
+```bash
+flutter analyze --no-fatal-infos
+mkdir -p "$HOME/.cache/potro-flutter-tmp"
+TMPDIR="$HOME/.cache/potro-flutter-tmp" flutter test --concurrency=1
+(cd android && ORG_GRADLE_PROJECT_valhallaOffline=local   ./gradlew --max-workers=1 -Dorg.gradle.jvmargs=-Xmx1g :app:testDebugUnitTest)
+(cd tools/routing/poc_mobile && python3 -m unittest discover -s tests)
+python3 tools/kml_a_geojson.py --check
+git diff --check
+```
+
+| Criterio | Evidencia de esta intervención |
+| --- | --- |
+| Manifest, firma, integridad, replay y rollback | JVM con firma ECDSA real, fuente falsa y archivos temporales. El paquete firmado del tar real pasó OpenSSL y comparación byte a byte. |
+| Instalación, migración, recuperación, candidatos y persistencia | JVM con almacenamiento temporal y fallos inyectados. Los actores y el contenido del tar en esos tests son simulados. |
+| Concurrencia, errores, alcance de cobertura y guiado | Pruebas JVM de sesión y Flutter con canal simulado. Compilación Kotlin aislada contra el AAR real y el SDK Android. |
+| HTTP predeterminado e independiente | Pruebas Flutter existentes y de selección, ejecutadas de forma aislada. |
+| APK, servidor del laboratorio y Valhalla JNI en Android | Validación del desarrollador en API 34 x86_64. Véase la matriz de cierre. |
+
+La preparación de assets conserva `offlineAssets.get().asFile` y el
+enlace explícito de tareas. La evaluación de Variant API sigue
+pendiente. Se mantienen además las limitaciones de ARM64 físico,
+páginas reales de 16 KB, estabilidad, rendimiento y memoria
+controlados, tamaño instalado y por ABI, cartografía de Biblioteca,
+accesos sin bandera, `no_route`, incompatibilidad binaria real e iOS.
+
+### Cierre de laboratorio Android
+
+**Resultado comunicado en Android API 34 x86_64: 14/15 pruebas
+aprobadas completamente (93,33 %) y 1/15 aprobada parcialmente (T14).**
+El cierre técnico se limita a este laboratorio. No se volvió a instalar
+un APK, ejecutar JNI en el emulador ni probar accesos de producción
+durante la auditoría.
+
+| ID | Resultado comunicado | Evidencia contrastada |
+| --- | --- | --- |
+| T01 | Instalación de v1 desde el APK | Respaldo v1 con `active=1, previous=0, highest=1` y tar original. |
+| T02 | Sonda offline de 1609 m en v1 | Registro comunicado `GRAFO LAB ruta v1 1609.0 m`. |
+| T03 | Descarga y preparación de v2 | Estado comunicado `activa=1, candidata=2`. Manifest y firma descargados idénticos a los publicados. |
+| T04 | Aprobada. Ruta mientras la preparación estaba pendiente. | El criterio cubría la preparación. El solapamiento con la transferencia de bytes quedó sin medir. |
+| T05 | Descarte tras reinicio | El candidato persistió tras `adb install -r` y desapareció al iniciar el proceso. El estado consultado mostró `candidata=null`. |
+| T06 | Activación JNI de v2 | Registro comunicado `activa=2, anterior=1`. El respaldo posterior también conserva ese estado en `state.backup`. |
+| T07 | Sonda JNI de 1609 m en v2 | Registro comunicado `GRAFO LAB ruta v2 1609.0 m`. |
+| T08 | Persistencia de v2 en arranque offline | Estado comunicado `activa=2, anterior=1` tras reinicio. Modo avión, Wi-Fi y datos móviles deshabilitados, sin red predeterminada. |
+| T09 | Rollback local a v1 | Respaldo con `active=1, previous=2, highest=2, locked=false`. Staging vacío. |
+| T10 | Replay de v2 rechazado con `versionRepetida` | El servidor registró GET del manifest y la firma sin GET del tar. El desarrollador reportó estado idéntico después del intento. |
+| T11 | Firma inválida rechazada | El desarrollador confirmó el rechazo. OpenSSL rechazó el fixture. Sin registro Android del error específico en los archivos revisados. |
+| T12 | Artefacto corrupto rechazado | El desarrollador confirmó el rechazo. La firma del manifest permaneció válida y el SHA-256 del tar difirió. Sin registro Android del error específico en los archivos revisados. |
+| T13 | Indisponibilidad del distribuidor manejada | Confirmada por el desarrollador. Sin registro ni código de error específico en los archivos revisados. |
+| T14 | **Aprobada parcialmente.** Integración offline de la app principal. | Se observaron rutas de 308 m y 414 m. En el arranque offline, el catálogo no estuvo disponible y el mapa dependió de recursos cargados previamente. El desarrollador restableció temporalmente la conexión para recuperar el catálogo y después confirmó un cálculo nuevo por JNI sin red ni servidor HTTP. |
+| T15 | Regresión, indisponibilidad y recuperación HTTP | El desarrollador registró POST `/route` 200 y recuperación sin reinicio, PID 13331. Volvió a Biblioteca con 308 m. Al detener el servidor se mostró «No hay conexión con el motor de rutas.» y siguieron disponibles el mapa y la selección. |
+
+Los registros funcionales de la tabla proceden del desarrollador. La
+verificación directa inspeccionó el directorio ignorado
+`tools/routing/poc_mobile/.local/graph-lab.G9aRa0`. OpenSSL devolvió
+`Verified OK` para el manifest y la firma descargados. Los dos grafos
+conservados tienen tres tiles y el mismo tar, SHA-256
+`3f64df79e79facf89e0ee6dffd870bcb850d8f2cbf8bf31e651939dce4881358`.
+Es una prueba del mecanismo de actualización con geometría fija.
+El SHA-256 de `repository-post-rollback-backup.tar` es
+`e9daf129cc789c97de554928fadfbec9b9aea92a6aa8838d54053238c1a904b4`.
+Se contrastaron su estado, ambos grafos y el manifest y firma de v2
+sin restaurar el respaldo.
+
+El APK HTTP inspeccionado de 156 082 839 bytes carece de
+`libvalhalla-wrapper.so` y `assets/routing_offline/`, pero contiene la
+clave pública debug. El APK HTTP archivado de 3C.3 tampoco contiene
+el wrapper o el grafo y carece de la clave. Los APK x86_64 debug
+por ABI del laboratorio variaron entre aproximadamente 117 y 149
+MiB. Existe además un APK multiarquitectura de 186 323 148 bytes.
+Los tamaños individuales no explican la causa de la variación ni
+el espacio instalado. La retención del repositorio con `adb install -r`
+fue comunicada por el desarrollador.
+
+El contenedor de `run.sh start` usa `--rm` y se elimina al detenerlo.
+`docker start` ya no encuentra ese contenedor. Para restablecerlo y
+esperar a que responda, ejecuta desde la raíz:
+
+```bash
+bash tools/routing/run.sh start
+curl --fail --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8002/status
+```
+
+El desarrollador observó `curl 56` durante el arranque y se recuperó
+mediante reintentos. La app conserva la independencia de los motores.
+El cálculo de rutas funciona offline con el grafo local. La aplicación
+aún requiere conexión para cargar inicialmente el catálogo. La
+cartografía offline depende de los recursos de Mapbox que se hayan
+cargado antes. La autonomía offline completa sigue pendiente.
+
+**Auditoría automatizada.** Se repitieron 95 pruebas Flutter mediante
+ejecutor aislado, 14 pruebas Kotlin/JVM, 7 pruebas Python de routing
+y 6 del PoC. El análisis Dart dio 27 informativas, sin errores ni
+advertencias. KML/GeoJSON y Git pasaron. La CLI de Flutter quedó
+bloqueada por las escrituras a `engine.stamp.tmp` y `engine.realm`
+en el SDK de solo lectura. Gradle quedó bloqueado al crear
+`FileLockContentionHandler` por falta de IP wildcard. Los comandos
+Flutter y Gradle de [comprobaciones](#comprobaciones) permiten repetir
+esas invocaciones localmente.
+
+**Pendientes.** Android ARM64 físico, páginas de 16 KB en ejecución,
+iOS, estabilidad prolongada, métricas controladas, empaquetado por ABI
+y tamaño instalado, restauración de respaldos, resistencia a cortes
+de energía, incompatibilidad binaria real, `no_route`, validación de
+accesos sin bandera y ajuste cartográfico de Biblioteca. Catálogo,
+cartografía offline y distribución de producción siguen fuera del
+cierre de laboratorio. La migración a Variant API y otras APIs antiguas
+de Gradle/Android queda como deuda.
+
+### Custodia y retirada de la clave de laboratorio
+
+Se archivó una copia de la clave pública de 91 bytes en
+`tools/routing/poc_mobile/.local/graph-lab.G9aRa0/archived/valhalla_lab_key.der`.
+El original y la copia coinciden con la clave pública del ensayo. Ambos
+tienen SHA-256
+`4054d43394b5487482aa484c535adf1885863fdf0f312c0f61f63c2ee625bb27`.
+ADB quedó bloqueado por el sandbox al abrir el listener
+`smartsocket`, por lo que se conserva el original en `src/debug/assets`.
+El respaldo histórico no sustituye la lectura del estado del emulador.
+
+Con `micro_ai` encendido y el APK debug instalado, ejecuta desde la raíz.
+Usa el serial de `adb devices -l` si difiere de `emulator-5554`.
+El bloque aborta si ADB falla, el estado cambia o los hashes difieren.
+El único archivo que retira es la copia fuente de la clave pública.
+
+```bash
+(
+  set -euo pipefail
+  serial=emulator-5554
+  test "$(adb -s "$serial" emu avd name | tr -d '\r' | sed -n '1p')" = micro_ai
+  lab_dir=tools/routing/poc_mobile/.local/graph-lab.G9aRa0
+  key=android/app/src/debug/assets/valhalla_lab_key.der
+  archive="$lab_dir/archived/valhalla_lab_key.der"
+  digest=4054d43394b5487482aa484c535adf1885863fdf0f312c0f61f63c2ee625bb27
+
+  adb -s "$serial" exec-out run-as com.example.potro_mapa \
+    cat no_backup/routing_offline/state.json |
+    python3 -c 'import json, sys
+state = json.load(sys.stdin)
+expected = {"schema": 1, "active": 1, "previous": 2, "highest": 2, "locked": False}
+if state != expected or state["locked"] is not False:
+    raise SystemExit(f"Retirada cancelada. Estado inesperado: {state}")
+print(json.dumps(state))'
+
+  test -f "$key" && test ! -L "$key" || exit 1
+  test -f "$archive" && test ! -L "$archive" || exit 1
+  printf '%s  %s\n' "$digest" "$key" "$digest" "$archive" | sha256sum --check
+  cmp -- "$key" "$archive"
+  rm -- "$key"
+)
+```
+
+Para reponer temporalmente la clave sin sobrescribir otra, verifica la
+copia archivada y restaura el mismo DER. Después usa el punto de entrada
+de [laboratorio local](#laboratorio-local) con el servidor apuntando al
+`publish/` existente. Con `highest=2`, el paquete v2 sigue sirviendo para
+la prueba de replay. Una nueva activación requiere una versión firmada
+superior en un directorio nuevo.
+
+```bash
+(
+  set -euo pipefail
+  lab_dir=tools/routing/poc_mobile/.local/graph-lab.G9aRa0
+  archive="$lab_dir/archived/valhalla_lab_key.der"
+  key=android/app/src/debug/assets/valhalla_lab_key.der
+  digest=4054d43394b5487482aa484c535adf1885863fdf0f312c0f61f63c2ee625bb27
+  printf '%s  %s\n' "$digest" "$archive" | sha256sum --check
+  test ! -e "$key" && test ! -L "$key" || exit 1
+  mkdir -p "$(dirname "$key")"
+  ( set -o noclobber; cat -- "$archive" > "$key" )
+  printf '%s  %s\n' "$digest" "$key" | sha256sum --check
+)
+```
+
+Según el código, una compilación offline sin esa clave deshabilita la
+distribución. Con v1 activa y v2 anterior, el arranque conserva ambas
+referencias y el máximo de versión. El indicador puede ofrecer rollback
+porque la referencia anterior existe. El intento de abrir v2 devuelve
+`claveDesconocida` antes de cambiar el actor o el estado. Si se instala
+esa compilación con v2 activa, el arranque puede recuperar v1 y limpiar
+v2 si queda sin referencias. El comportamiento se dedujo del código y
+queda sin prueba en el emulador. Los APK ya compilados conservan los
+assets que tenían al generarse.

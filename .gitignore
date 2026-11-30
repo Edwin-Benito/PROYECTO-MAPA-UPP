@@ -76,3 +76,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+
+# Clave pública opcional del laboratorio de grafos Android
+/android/app/src/debug/assets/valhalla_lab_key.der

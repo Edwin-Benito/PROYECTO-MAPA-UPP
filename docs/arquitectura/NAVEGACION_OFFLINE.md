@@ -195,3 +195,145 @@ paquete Swift. La gestión versionada, la activación de actualizaciones y
 el rollback siguen en 3C.4. Consulta los comandos, la matriz de
 trazabilidad y las mediciones debug de la app principal en
 [ROUTING_ENGINE.md](../../ROUTING_ENGINE.md#fase-3c3--motor-android-offline-experimental).
+
+## 12. Repositorio Android de grafos · 3C.4
+
+### Contrato de distribución
+
+El manifest es JSON UTF-8 estricto con tamaño máximo de 8192 bytes. Se
+rechazan campos desconocidos, repetidos, omitidos y con tipos incorrectos.
+La distribución contiene tres archivos de nombre fijo: `manifest.json`,
+`manifest.sig` y `tiles.tar`. El paquete incluido en el APK contiene
+manifest, tar y configuración del motor. El cliente no descarga
+configuración ni usa URLs o nombres proporcionados por el manifest.
+
+| Campo | Valor o formato |
+| --- | --- |
+| `schema` y `graph_id` | Entero `1` y cadena `potro-campus`. |
+| `version` | Entero monotónico entre 1 e Int.MAX_VALUE. La v1 identifica el tar reproducido en el PoC. |
+| `engine`, `generator` | `valhalla` y `3.9.3`. |
+| `wrapper`, `native`, `profile` | Compatibilidad admitida con wrapper 0.6.6, núcleo 3.9.2 y perfil `pedestrian`. Se comprueba esta combinación y se ejecuta una sonda nativa antes de activar. |
+| `bbox` | Oeste, sur, este y norte en WGS84. Números finitos, rangos geográficos válidos y área positiva. |
+| `artifact` | Objeto con `name: tiles.tar`, `size` en bytes (512 a 64 MiB, múltiplo de 512) y `sha256` hexadecimal en minúsculas. |
+| `key_id` | Identificador ASCII de 1–32 caracteres, empezando por letra minúscula. `apk` está reservado al manifest confiado por empaquetado y hash fijado. La clave de laboratorio usa `lab`. |
+| `probe` | `from` y `to`, dos pares distintos [lon, lat] dentro de la envolvente. La v1 toma la sonda archivada `control-red`. |
+
+La firma separada es **ECDSA P-256 con SHA-256**, ASN.1 DER binario de
+hasta 80 bytes sobre *todos* los bytes exactos de `manifest.json`,
+incluido su salto final cuando exista. La clave pública es SPKI DER de
+curva P-256. Android verifica con JCA `SHA256withECDSA`, disponible
+desde API 11. El proveedor estándar de Ed25519 exige API 33, mientras
+Potro Mapa admite API 24. P-256 con firma DER es interoperable con
+CryptoKit para una futura implementación. [Android Signature](https://developer.android.com/reference/java/security/Signature)
+· [Apple CryptoKit](https://developer.apple.com/documentation/cryptokit/p256/signing/ecdsasignature/derrepresentation).
+
+El conjunto de confianza se asocia a identificadores controlados por
+la aplicación. Actualmente solo se admite la clave de laboratorio
+provisionada explícitamente como asset del source set debug. El
+binario comprueba también `FLAG_DEBUGGABLE`. La producción carece de
+clave autorizada y mantiene deshabilitada la distribución. Para una
+rotación de producción futura, publicar primero en la app la nueva
+clave pública junto con la anterior, asignar un nuevo identificador,
+firmar versiones crecientes con la nueva clave y retirar la anterior
+cuando los grafos retenidos se hayan sustituido o exista un plan de
+recuperación. La app jamás recibe claves del servidor. Las claves
+privadas quedan fuera del APK, Git y del directorio servido.
+
+### Persistencia y recuperación
+
+Kotlin es la autoridad sobre el almacén y el actor. El directorio
+`noBackupFilesDir/routing_offline/` contiene `state.json`, el último
+estado anterior en `state.backup`, los directorios `versions/vN/` y
+`staging/`. Quedan protegidos v1, la versión activa y la anterior.
+La descarga usa un candidato adicional, comprueba espacio para el
+artefacto más 8 MiB y rechaza el crecimiento cuando quedan más de tres
+entradas retenidas. Las carpetas y nombres vienen del código. Se usa
+`lstat` para no seguir enlaces inesperados. El tar se conserva como tar
+y se comprueba por streaming. La migración de 3C.3 reutiliza su copia
+privada solo si coincide el hash. Retira el tar y la configuración
+legados después de inicializar y comprobar una versión válida.
+
+1. La descarga consulta y autentica el manifest antes de bajar el tar.
+   Un trabajador separado descarga a staging con límites de tamaño,
+   tiempos de conexión y lectura de 5 s y plazo de 3 min entre
+   comprobaciones. La cancelación se observa entre lecturas y tras
+   el timeout. Valida tamaño y hash, sincroniza archivos y deja el
+   candidato preparado. El actor activo sigue calculando rutas.
+2. En el trabajador serial, se mueve el candidato al directorio
+   definitivo del mismo volumen y se vuelven a comprobar firma y hash.
+   Se cierra el actor previo, se abre un único actor con configuración
+   del APK y se ejecuta la sonda peatonal. Si falla, se reabre el actor
+   previo. Si tampoco abre, se aplica la recuperación de arranque.
+   Si JNI falla al liberar el actor, el proceso bloquea aperturas
+   posteriores para evitar coexistencia incierta. Reiniciar el
+   proceso recupera desde el último estado confirmado.
+3. Tras la sonda, se conserva el estado previo y se confirma el nuevo
+   con archivo temporal, `fd.sync()` y renombrado atómico en el mismo
+   directorio. Se intenta sincronizar el directorio alrededor de los
+   renombrados. Después se publica la versión y se limpian las
+   obsoletas. Las rutas reportan la cobertura y la versión del actor
+   que realmente calculó el resultado.
+4. Al reiniciar se usa el estado confirmado. Una carpeta promovida
+   antes de confirmar el estado se trata como huérfana. Si la activa
+   falta o falla su verificación o sonda, se prueba la anterior y luego
+   el APK. Si el estado se pierde, se recupera desde el respaldo
+   verificable o el APK. En ese caso se bloquea la distribución porque
+   puede haberse perdido la versión máxima confiable. La recuperación
+   del grafo o estado persistente se informa en el estado programático.
+5. El rollback es una acción local explícita que verifica y prueba la
+   versión anterior antes de invertir las referencias. Conserva el
+   máximo confirmado para rechazar versiones remotas iguales o
+   inferiores, incluso después de recuperar una versión anterior.
+
+Ante terminación del proceso, el renombrado permite observar el estado
+anterior o el posterior. La escritura sincronizada reduce el riesgo de
+pérdida de datos. El sistema de archivos puede rechazar `fsync` de
+directorios, por lo que un corte de energía aún puede perder un
+renombrado reciente. La recuperación vuelve a verificar archivos y
+puede bloquear descargas si pierde el estado. El contador protege
+contra repetición con almacenamiento privado intacto. Borrar datos o
+restaurar manualmente el directorio privado elimina esa garantía.
+
+Riverpod expone consulta, progreso, descarga, cancelación, activación
+y rollback. Las fases son disponible, consulta, descarga, verificación,
+preparado, activación, actualizado, recuperación y error. El ViewModel
+rehúsa cambiar el grafo durante el guiado y conserva el candidato para
+un intento explícito posterior. Al empezar un cambio invalida la ruta
+en vuelo e impide comenzar otra o iniciar guiado hasta terminar. La
+descarga por sí sola no invalida resultados. HTTP sigue independiente
+y predeterminado, sin fallback entre motores. [Procedimiento y pruebas](../../ROUTING_ENGINE.md#fase-3c4--actualización-y-rollback-del-grafo).
+
+### Alcance de cierre y deuda
+
+El laboratorio en Android API 34 x86_64 comprobó la activación y el
+rollback con JNI. Los manifests v1/v2 referencian el mismo tar de 30 720
+bytes. La inspección del respaldo posterior al rollback confirmó v1
+activa, v2 anterior y máximo 2. El respaldo contiene el estado previo
+con v2 activa. No se ejecutó una restauración. Una copia local de estado
+más antigua puede reintroducir un máximo inferior. Una interrupción
+física de energía tampoco se ha ensayado.
+
+La clave pública de laboratorio en `src/debug/assets` puede terminar en
+el APK HTTP debug. Este APK carece del wrapper y del grafo. Release
+excluye ese source set por configuración y el cargador verifica
+`FLAG_DEBUGGABLE`. Queda como mejora de empaquetado limitar el asset
+a offline debug. Retirar la clave de una compilación nueva afecta la
+verificación de v2 y el rollback hacia ella. Mantener el par original
+permite reproducir el ensayo. [Procedimiento de retirada](../../ROUTING_ENGINE.md#custodia-y-retirada-de-la-clave-de-laboratorio).
+
+La limpieza de archivos de staging precede a la apertura del actor. Si
+esa limpieza falla por E/S, el arranque puede fallar aun con un grafo
+activo válido. Es un riesgo residual de disponibilidad. El aviso nativo
+`staging_discarded` tampoco tiene traducción Dart y puede llegar como
+`recuperacion=null`, aunque el candidato se haya limpiado. El bloqueo
+de cambio durante el guiado corresponde al ViewModel. Los consumidores
+deben usarlo para preparar cambios o ejecutar rollback.
+
+La matriz del laboratorio Android API 34 x86_64 registró 14/15
+aprobaciones completas (93,33 %) y 1/15 parcial (T14). El motor local
+calculó rutas nuevas mediante JNI sin conectividad ni servidor HTTP.
+El catálogo faltó al arrancar sin red y fue necesario reconectar
+temporalmente para recuperarlo. El mapa dependió de recursos cargados
+previamente. La autonomía offline integral sigue pendiente. El cierre
+técnico se limita a ese laboratorio. [Matriz funcional y
+validaciones pendientes](../../ROUTING_ENGINE.md#cierre-de-laboratorio-android).

@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../../domain/repositories/routing_service.dart';
+import 'gestion_grafo_android.dart';
 import 'valhalla_codec.dart';
 
 final class ValhallaLocalRoutingService implements RoutingService {
   ValhallaLocalRoutingService({required this.esAndroid});
 
   final bool esAndroid;
-  static const _canal = MethodChannel('potro_mapa/rutas_offline');
   Future<CoberturaGrafo>? _inicializacion;
 
   @override
@@ -22,15 +22,33 @@ final class ValhallaLocalRoutingService implements RoutingService {
     }
     final inicio = validarPuntosRuta(origen, destino);
     try {
-      final zona = await (_inicializacion ??= _inicializar());
-      if (!zona.contiene(inicio) || !zona.contiene(destino.coordenadas)) {
+      var zona = await (_inicializacion ??= _inicializar());
+      // El canal versionado valida con el grafo de la misma operación JNI.
+      if (zona.distribucion == null &&
+          (!zona.contiene(inicio) || !zona.contiene(destino.coordenadas))) {
         throw const ErrorRuta(TipoErrorRuta.fueraDeCobertura);
       }
-      final respuesta = await _canal.invokeMethod<String>('route', {
+      final respuesta = await canalRutasOffline.invokeMethod<String>('route', {
         'request': solicitudValhalla(inicio, destino.coordenadas),
       });
       if (respuesta == null) throw const FormatException('Falta la respuesta');
-      final cuerpo = jsonDecode(respuesta);
+      var cuerpo = jsonDecode(respuesta);
+      if (zona.distribucion != null) {
+        if (cuerpo is! Map ||
+            cuerpo['response'] is! String ||
+            cuerpo['graph'] is! Map) {
+          throw const FormatException(
+            'Respuesta nativa sin identidad de grafo',
+          );
+        }
+        zona = _leerCobertura(cuerpo['graph'] as Map);
+        if (zona.distribucion == null ||
+            !zona.contiene(inicio) ||
+            !zona.contiene(destino.coordenadas)) {
+          throw const FormatException('Cobertura incoherente con la ruta');
+        }
+        cuerpo = jsonDecode(cuerpo['response'] as String);
+      }
       if (cuerpo is Map && cuerpo.containsKey('error_code')) {
         throw ErrorRuta(
           errorValhalla(
@@ -72,17 +90,29 @@ final class ValhallaLocalRoutingService implements RoutingService {
 
   Future<CoberturaGrafo> _inicializar() async {
     try {
-      final datos = await _canal.invokeMapMethod<String, String>('initialize');
-      final zona = CoberturaGrafo.leer(
-        datos?['sha256'] ?? '',
-        datos?['bbox'] ?? '',
+      final datos = await canalRutasOffline.invokeMapMethod<String, String>(
+        'initialize',
       );
-      if (zona == null) throw const FormatException('Cobertura local inválida');
-      return zona;
+      return _leerCobertura(datos ?? const {});
     } catch (_) {
       // Las rutas simultáneas comparten el intento. El siguiente cálculo puede reintentar.
       _inicializacion = null;
       rethrow;
     }
+  }
+
+  CoberturaGrafo _leerCobertura(Map<dynamic, dynamic> datos) {
+    final version = datos['version'];
+    final distribucion = version is String ? int.tryParse(version) : null;
+    if (version != null && (distribucion == null || distribucion < 1)) {
+      throw const FormatException('Versión de distribución inválida');
+    }
+    final zona = CoberturaGrafo.leer(
+      datos['sha256'] as String? ?? '',
+      datos['bbox'] as String? ?? '',
+      distribucion: distribucion,
+    );
+    if (zona == null) throw const FormatException('Cobertura local inválida');
+    return zona;
   }
 }

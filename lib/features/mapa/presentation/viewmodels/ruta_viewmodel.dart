@@ -93,7 +93,11 @@ class RutaViewModel extends Notifier<EstadoRuta> {
   bool _vigente(int solicitud) => ref.mounted && solicitud == _solicitud;
 
   Future<void> calcular() async {
-    if (state.ruta.isLoading || state.mismoEdificio) return;
+    if (state.ruta.isLoading ||
+        state.mismoEdificio ||
+        ref.read(cambioGrafoProvider)) {
+      return;
+    }
     final edificios = ref.read(edificiosCampusProvider).value;
     final accesos = ref.read(accesosRutaProvider).value;
     final destino = resolverAcceso(
@@ -167,6 +171,7 @@ class RutaViewModel extends Notifier<EstadoRuta> {
   }
 
   void iniciarGuiado() {
+    if (ref.read(cambioGrafoProvider)) return;
     if (state.ruta.value?.instrucciones.isNotEmpty ?? false) {
       _actualizarRuta(state.ruta, paso: 0);
     }

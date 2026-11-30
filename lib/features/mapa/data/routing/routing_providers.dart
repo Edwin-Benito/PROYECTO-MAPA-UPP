@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../../domain/repositories/gestion_grafo.dart';
 import '../../domain/repositories/routing_service.dart';
 import 'cobertura_grafo.dart';
+import 'gestion_grafo_android.dart';
 import 'valhalla_local_routing_service.dart';
 import 'valhalla_routing_service.dart';
 
@@ -66,4 +68,24 @@ final class _MotorSinConfigurar implements RoutingService {
     required OrigenRuta origen,
     required AccesoExterior destino,
   }) async => throw const ErrorRuta(TipoErrorRuta.configuracion);
+}
+
+final gestionGrafoProvider = Provider<GestionGrafo>((ref) {
+  return GestionGrafoAndroid(
+    disponible:
+        ref.watch(motorRutaProvider) == MotorRuta.offline &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android,
+  );
+});
+
+final cambioGrafoProvider = NotifierProvider<CambioGrafo, bool>(
+  CambioGrafo.new,
+);
+
+class CambioGrafo extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void establecer(bool activo) => state = activo;
 }
