@@ -11,6 +11,9 @@ import 'package:potro_mapa/features/busqueda/domain/entities/resultado_busqueda.
 import 'package:potro_mapa/features/busqueda/presentation/viewmodels/busqueda_viewmodel.dart';
 import 'package:potro_mapa/features/busqueda/presentation/widgets/resultado_list_tile.dart';
 import 'package:potro_mapa/features/mapa/data/routing/accesos_ruta.dart';
+import 'package:potro_mapa/features/mapa/data/routing/gestion_grafo_android.dart';
+import 'package:potro_mapa/features/mapa/data/routing/routing_providers.dart';
+import 'package:potro_mapa/features/mapa/data/routing/valhalla_local_routing_service.dart';
 import 'package:potro_mapa/features/espacio/domain/entities/espacio_detalle.dart';
 import 'package:potro_mapa/features/espacio/presentation/screens/espacio_detalle_screen.dart';
 import 'package:potro_mapa/features/espacio/presentation/viewmodels/espacio_viewmodel.dart';
@@ -105,6 +108,77 @@ class _RutaPresentacion extends RutaViewModel {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('el panel distingue preparación, fallo local y disponibilidad', (
+    tester,
+  ) async {
+    final primera = Completer<Map<String, String>>();
+    final calculo = Completer<String>();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var intentos = 0;
+    messenger.setMockMethodCallHandler(canalRutasOffline, (call) async {
+      if (call.method == 'route') return calculo.future;
+      expect(call.method, 'initialize');
+      if (++intentos == 1) return primera.future;
+      return {'sha256': 'a' * 64, 'bbox': '-99,19,-98,20'};
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(canalRutasOffline, null),
+    );
+    final contenedor = ProviderContainer.test(
+      overrides: [
+        motorRutaProvider.overrideWithValue(MotorRuta.offline),
+        configuracionRutaProvider.overrideWithValue(null),
+        routingServiceProvider.overrideWithValue(
+          ValhallaLocalRoutingService(esAndroid: true),
+        ),
+        edificiosCampusProvider.overrideWithValue(
+          const AsyncData([_docencia, _biblioteca]),
+        ),
+        accesosRutaProvider.overrideWith(
+          (_) => const {
+            'DOC-2': (id: 'doc', coordenadas: LatLng(19.9787, -98.6862)),
+            'BIB-01': (id: 'bib', coordenadas: LatLng(19.9801, -98.6838)),
+          },
+        ),
+      ],
+    );
+    contenedor.read(rutaViewModelProvider.notifier)
+      ..abrir(const DestinoCatalogo(edificioId: 'bib', nombre: 'Biblioteca'))
+      ..elegirOrigen(
+        const DestinoCatalogo(edificioId: 'doc', nombre: 'Docencia 2'),
+      );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: contenedor,
+        child: const MaterialApp(home: Scaffold(body: PanelRuta())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calcular ruta').hitTestable());
+    await tester.pump();
+    expect(find.text('Preparando motor offline'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    primera.completeError(PlatformException(code: 'graph_missing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Faltan archivos del grafo offline.'), findsOneWidget);
+    expect(find.text('No hay conexión con el motor de rutas.'), findsNothing);
+    expect(find.text('Biblioteca'), findsOneWidget);
+    expect(find.text('Docencia 2'), findsOneWidget);
+
+    await tester.tap(find.text('Volver a calcular').hitTestable());
+    await tester.pump();
+    expect(find.text('Motor offline disponible.'), findsOneWidget);
+    expect(find.text('Calculando ruta'), findsOneWidget);
+    calculo.completeError(PlatformException(code: 'out_of_coverage'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('fuera del extracto peatonal'), findsOneWidget);
+    expect(find.text('Motor offline disponible.'), findsOneWidget);
+  });
 
   for (final caso in [
     (nombre: 'pantalla estrecha', tamano: const Size(280, 600), escala: 1.0),

@@ -79,6 +79,21 @@ class _Motor implements RoutingService {
   }
 }
 
+class _MotorLocal extends _Motor implements RoutingServiceLocal {
+  final intentos = <Completer<void>>[];
+
+  @override
+  bool inicializado = false;
+
+  @override
+  Future<void> inicializar() async {
+    final intento = Completer<void>();
+    intentos.add(intento);
+    await intento.future;
+    inicializado = true;
+  }
+}
+
 class _Gps extends UbicacionMovil {
   _Gps(this.posicion);
   OrigenGps posicion;
@@ -130,6 +145,90 @@ Future<ProviderContainer> _crear(
 }
 
 void main() {
+  test(
+    'prepara el motor local y reintenta con las mismas selecciones',
+    () async {
+      final motor = _MotorLocal();
+      final container = await _crear(motor);
+      final vm = container.read(rutaViewModelProvider.notifier);
+      EstadoRuta estado() => container.read(rutaViewModelProvider);
+      vm.abrir(_aula);
+      vm.elegirOrigen(_doc);
+
+      final fallida = vm.calcular();
+      expect(estado().motorLocal, FaseMotorLocal.inicializando);
+      expect(estado().ruta.isLoading, isTrue);
+      await vm.calcular();
+      expect(motor.intentos, hasLength(1));
+      expect(motor.solicitudes, isEmpty);
+      const error = ErrorRuta(TipoErrorRuta.grafoCorrupto);
+      motor.intentos.single.completeError(error);
+      await fallida;
+      expect(estado().motorLocal, FaseMotorLocal.noDisponible);
+      expect(estado().ruta.error, same(error));
+      expect((estado().origenCatalogo, estado().destino), (_doc, _aula));
+
+      final nueva = vm.calcular();
+      motor.intentos.last.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(estado().ruta.isLoading, isTrue);
+      expect(estado().motorLocal, FaseMotorLocal.disponible);
+      motor.solicitudes.single.complete(_ruta);
+      await nueva;
+      expect(estado().ruta.value, _ruta);
+
+      final siguiente = vm.calcular();
+      expect(motor.intentos, hasLength(2));
+      motor.solicitudes.last.complete(_ruta);
+      await siguiente;
+    },
+  );
+
+  test(
+    'un cambio de grafo invalida la preparación que sigue en vuelo',
+    () async {
+      final motor = _MotorLocal();
+      final container = await _crear(motor);
+      final vm = container.read(rutaViewModelProvider.notifier);
+      final cambio = container.read(cambioGrafoProvider.notifier);
+      vm.abrir(_bib);
+      vm.elegirOrigen(_doc);
+      final pendiente = vm.calcular();
+      cambio.establecer(true);
+      vm.cancelarRuta();
+      motor.intentos.single.complete();
+      await pendiente;
+      await vm.calcular();
+      expect(motor.solicitudes, isEmpty);
+      expect(container.read(rutaViewModelProvider).ruta.value, isNull);
+
+      cambio.establecer(false);
+      final nueva = vm.calcular();
+      motor.solicitudes.single.complete(_ruta);
+      await nueva;
+      expect(container.read(rutaViewModelProvider).ruta.value, _ruta);
+    },
+  );
+
+  test('reservar el cálculo incluye la espera por una posición GPS', () async {
+    final inicio = OrigenGps(_ruta.geometria.first, 10, DateTime.now());
+    final gps = _Gps(inicio);
+    addTearDown(gps.eventos.close);
+    final motor = _Motor();
+    final container = await _crear(motor, gps: gps);
+    final vm = container.read(rutaViewModelProvider.notifier);
+    vm.abrir(_bib);
+    final elegirGps = vm.usarGps();
+    final ruta = vm.calcular();
+    expect(container.read(rutaViewModelProvider).ruta.isLoading, isTrue);
+    await vm.calcular();
+    await elegirGps;
+    await Future<void>.delayed(Duration.zero);
+    motor.solicitudes.single.complete(_ruta);
+    await ruta;
+    expect(motor.origen, inicio);
+  });
+
   test('conserva el contexto e intercambia selecciones de catálogo', () async {
     final container = await _crear(_Motor());
     final vm = container.read(rutaViewModelProvider.notifier);

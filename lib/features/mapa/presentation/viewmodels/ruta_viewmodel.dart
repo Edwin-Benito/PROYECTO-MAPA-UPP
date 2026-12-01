@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/routing/accesos_ruta.dart';
 import '../../data/routing/routing_providers.dart';
+import '../../data/routing/valhalla_codec.dart' show validarPuntosRuta;
 import '../../data/ubicacion/ubicacion_movil.dart';
 import '../../domain/repositories/routing_service.dart';
 import 'mapa_viewmodel.dart';
@@ -10,6 +11,8 @@ final rutaViewModelProvider = NotifierProvider<RutaViewModel, EstadoRuta>(
   RutaViewModel.new,
 );
 
+enum FaseMotorLocal { pendiente, inicializando, disponible, noDisponible }
+
 class EstadoRuta {
   const EstadoRuta({
     this.activo = false,
@@ -17,6 +20,7 @@ class EstadoRuta {
     this.origenGps = false,
     this.destino,
     this.ruta = const AsyncData(null),
+    this.motorLocal = FaseMotorLocal.pendiente,
     this.paso,
   });
 
@@ -25,6 +29,7 @@ class EstadoRuta {
   final bool origenGps;
   final DestinoCatalogo? destino;
   final AsyncValue<ResultadoRuta?> ruta;
+  final FaseMotorLocal motorLocal;
   final int? paso;
 
   bool get mismoEdificio =>
@@ -93,7 +98,9 @@ class RutaViewModel extends Notifier<EstadoRuta> {
   bool _vigente(int solicitud) => ref.mounted && solicitud == _solicitud;
 
   Future<void> calcular() async {
-    if (state.ruta.isLoading ||
+    if (!state.activo ||
+        state.paso != null ||
+        state.ruta.isLoading ||
         state.mismoEdificio ||
         ref.read(cambioGrafoProvider)) {
       return;
@@ -112,34 +119,64 @@ class RutaViewModel extends Notifier<EstadoRuta> {
       state.origenCatalogo?.edificioId,
       nivel: state.origenCatalogo?.nivel,
     );
-    final solicitud = ++_solicitud;
-    var origen = state.origenGps
-        ? ref.read(posicionActualProvider).value
-        : (accesoOrigen == null ? null : OrigenEdificio(accesoOrigen));
-    if (destino != null &&
-        state.origenGps &&
-        (origen is! OrigenGps || !_reciente(origen))) {
-      await ref.read(posicionActualProvider.notifier).obtener();
-      if (!_vigente(solicitud)) return;
-      origen = ref.read(posicionActualProvider).value;
-    }
-    if (origen == null ||
-        destino == null ||
-        accesoOrigen?.edificioId == destino.edificioId) {
-      return;
-    }
-    if (origen is OrigenGps && !_reciente(origen)) {
+    if (destino == null ||
+        accesoOrigen?.edificioId == destino.edificioId ||
+        (!state.origenGps && accesoOrigen == null)) {
       return;
     }
 
+    final solicitud = ++_solicitud;
+    final anterior = state.ruta;
     _actualizarRuta(const AsyncLoading());
+    RoutingServiceLocal? local;
     try {
-      final resultado = await ref
-          .read(routingServiceProvider)
-          .calcular(origen: origen, destino: destino);
+      final OrigenRuta origen;
+      if (state.origenGps) {
+        var gps = ref.read(posicionActualProvider).value;
+        if (gps == null || !_reciente(gps)) {
+          await ref.read(posicionActualProvider.notifier).obtener();
+          if (!_vigente(solicitud)) return;
+          gps = ref.read(posicionActualProvider).value;
+        }
+        if (gps == null || !_reciente(gps)) {
+          _actualizarRuta(anterior);
+          return;
+        }
+        origen = gps;
+      } else {
+        origen = OrigenEdificio(accesoOrigen!);
+      }
+
+      final motor = ref.read(routingServiceProvider);
+      if (motor is RoutingServiceLocal) {
+        validarPuntosRuta(origen, destino);
+        local = motor;
+        if (!local.inicializado) {
+          _actualizarRuta(
+            const AsyncLoading(),
+            motorLocal: FaseMotorLocal.inicializando,
+          );
+          await local.inicializar();
+          if (!_vigente(solicitud)) return;
+        }
+        _actualizarRuta(
+          const AsyncLoading(),
+          motorLocal: FaseMotorLocal.disponible,
+        );
+      }
+      final resultado = await motor.calcular(origen: origen, destino: destino);
       if (_vigente(solicitud)) _actualizarRuta(AsyncData(resultado));
     } catch (error, stackTrace) {
-      if (_vigente(solicitud)) _actualizarRuta(AsyncError(error, stackTrace));
+      if (_vigente(solicitud)) {
+        _actualizarRuta(
+          AsyncError(error, stackTrace),
+          motorLocal: local == null
+              ? null
+              : local.inicializado
+              ? FaseMotorLocal.disponible
+              : FaseMotorLocal.noDisponible,
+        );
+      }
     }
   }
 
@@ -149,20 +186,28 @@ class RutaViewModel extends Notifier<EstadoRuta> {
         edad >= const Duration(seconds: -5);
   }
 
-  void _actualizarRuta(AsyncValue<ResultadoRuta?> resultado, {int? paso}) {
+  void _actualizarRuta(
+    AsyncValue<ResultadoRuta?> resultado, {
+    int? paso,
+    FaseMotorLocal? motorLocal,
+  }) {
     state = EstadoRuta(
       activo: true,
       origenCatalogo: state.origenCatalogo,
       origenGps: state.origenGps,
       destino: state.destino,
       ruta: resultado,
+      motorLocal: motorLocal ?? state.motorLocal,
       paso: paso,
     );
   }
 
   void cancelarRuta() {
     _solicitud++;
-    _actualizarRuta(const AsyncData(null));
+    _actualizarRuta(
+      const AsyncData(null),
+      motorLocal: FaseMotorLocal.pendiente,
+    );
   }
 
   void cerrar() {

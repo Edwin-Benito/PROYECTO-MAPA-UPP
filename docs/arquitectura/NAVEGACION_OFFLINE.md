@@ -337,3 +337,137 @@ temporalmente para recuperarlo. El mapa dependió de recursos cargados
 previamente. La autonomía offline integral sigue pendiente. El cierre
 técnico se limita a ese laboratorio. [Matriz funcional y
 validaciones pendientes](../../ROUTING_ENGINE.md#cierre-de-laboratorio-android).
+
+## Integración funcional de 3C.5
+
+La preparación diferida se expone como capacidad opcional del servicio de
+rutas. El ViewModel prepara el motor local al pedir un cálculo válido.
+Las solicitudes comparten la inicialización y el adaptador Android libera
+la referencia al intento fallido para que el usuario pueda reintentar.
+El estado de cálculo cubre también la espera de GPS. Un cambio de
+selección, cierre o sustitución de grafo invalida las respuestas Dart en
+vuelo. La cola JNI conserva la propiedad sobre los recursos nativos
+hasta completar el trabajo en curso. Android cierra el canal al
+desvincular el motor Flutter. La app conserva el guiado manual al volver
+del segundo plano mientras el proceso siga vivo.
+
+El motor HTTP es independiente del estado de grafo local y puede
+configurarse como opción inicial en iOS sin añadir un wrapper nativo.
+Requiere el endpoint HTTPS de Valhalla y la cobertura del grafo servido.
+Seleccionar `offline` en iOS devuelve un error de plataforma sin
+invocar el canal Android. La validación en iOS requiere macOS/Xcode.
+[Validación y comandos](../../ROUTING_ENGINE.md#fase-3c5--integración-funcional).
+
+## Auditoría consolidada de 3C.6 y camino al MVP
+
+**3C.5 cerrada en laboratorio Android API 34 x86_64. 3C.6 abierta.**
+La búsqueda de criterios originales de 3C.6 en los documentos de
+enrutamiento de la copia y de la base `fb8fd13`, y en el SRS local,
+no localizó una matriz propia de esta fase. Esta auditoría toma como
+referencia los requisitos, límites y pendientes ya registrados. La
+priorización del MVP guía el orden de trabajo. El cierre de 3C.6
+requiere recuperar o confirmar sus criterios originales y comprobar
+los que sigan pendientes.
+
+### Evidencia reutilizable
+
+| Fase | Evidencia y alcance |
+| --- | --- |
+| 3C.1 | Decisión y requisitos de plataforma documentados. La alternativa HTTP conserva el contrato Dart. |
+| 3C.2 | PoC x86_64 aislada de la red. Tres sondas equivalentes a HTTP con wrapper 0.6.6 (núcleo 3.9.2) y tar construido con 3.9.3. ELF/ZIP de 16 KB verificados estáticamente en la PoC. |
+| 3C.3 | Aplicación con JNI validada en emulador. Rutas de 414 m y 308 m con HTTP detenido. Regresión, indisponibilidad y recuperación HTTP comprobadas por el desarrollador. |
+| 3C.4 | Android API 34 x86_64, 14/15 completas (93,33 %) y T14 parcial. Firma, activación, persistencia, rollback y rechazo de replay probados con el mismo tar en v1 y v2. T14 requirió reconectar para cargar catálogo. |
+| 3C.5 | El desarrollador verificó F01–F12 (12/12), C01–C08 (8/8) y 103/103 con Flutter CLI. En la auditoría se verificaron los dos APK, su contenido de enrutamiento y el hash del tar empaquetado. [Evidencias del cierre](../../ROUTING_ENGINE.md#cierre-de-3c5--evidencias-del-30-de-noviembre). |
+
+### Arquitectura y seguridad
+
+`RoutingService` y el códec son comunes. Riverpod selecciona el motor
+mediante `VALHALLA_ENGINE`. En el código actual, HTTP es el valor por
+defecto y el empaquetado Android usa `valhallaOffline=off`. La directriz
+del 30 de noviembre establece el nativo como motor principal del MVP
+Android. El candidato de release debe seleccionar explícitamente el
+binario y motor offline. HTTP queda como opción de desarrollo,
+diagnóstico y compatibilidad temporal. La app no cambia de motor
+automáticamente. iOS rechaza offline antes de invocar el canal Android.
+La opción HTTP en iOS necesita endpoint HTTPS y límites del grafo
+correctos. Compilación y ejecución quedan pendientes en macOS/Xcode,
+con objetivo iOS 15. Un build HTTP de iOS constituye una entrega
+conectada y queda fuera de la aceptación de autonomía offline de Android.
+
+El adaptador reutiliza la inicialización local en curso. El ViewModel
+reserva la solicitud antes del GPS y desecha resultados obsoletos.
+El cierre de Flutter libera el actor en la cola JNI. La operación de
+descarga de laboratorio queda fuera de la cola de cálculo. La sustitución
+de grafo se serializa y el ViewModel rechaza la activación durante guiado.
+La cobertura local corresponde al grafo activo. Las pruebas de repetición
+y cambio de destino cubren la interfaz y la publicación de respuestas.
+Quedan por medir concurrencia real y estabilidad prolongada.
+
+El grafo vive en `noBackupFilesDir`. El repositorio autentica el manifest
+sobre sus bytes exactos con ECDSA P-256, verifica SHA-256 y tamaño,
+publica el estado por renombrado después de la sonda nativa y conserva
+el máximo monotónico al volver a una versión anterior. Release carece
+de claves de distribución. Los APK de 3C.5 tampoco contienen el DER de
+laboratorio. V1 viene del APK y permanece utilizable. La referencia a
+v2 en el estado persistente no acredita que pueda autenticarse sin la
+clave. Siguen pendientes un corte de energía, restaurar respaldos,
+`no_route` e incompatibilidad binaria real. Los casos de corrupción y
+replay ya aprobados en 3C.4 conservan su alcance de laboratorio.
+
+### Rendimiento y compatibilidad
+
+- **PoC profile**: p95 caliente del motor 3,54 ms en x86_64, 41,09 MiB de
+  incremento PSS observado en esa PoC y 8,69 MiB extra de APK ARM64. El
+  APK ARM64 se inspeccionó estáticamente.
+- **App debug**: en 3C.3 hubo 35,28 MiB de diferencia PSS entre sesiones
+  separadas. En 3C.5 la sesión anterior al parche de cámara registró
+  PSS total 508 853 KiB y RSS total 618 376 KiB sin base controlada.
+  Es memoria del proceso completo incluido Flutter y Mapbox. Ambos APK
+  debug de 3C.5 se muestran como 149 MiB por la composición ZIP descrita
+  en el cierre.
+- **Profile y release de la app**: pendientes. En un teléfono ARM64,
+  medir arranques fríos sin red y al menos 30 rutas calientes en profile.
+  Registrar p50/p95 de cálculo y de extremo a extremo por separado.
+  Comparar PSS antes y después de inicializar el actor bajo la misma
+  carga de mapa y catálogo. Medir memoria y batería en reposo y durante
+  guiado, y tamaño descargado e instalado por ABI en release. Repetir con
+  el grafo corregido. Referencias de evaluación: objetivo del SRS de
+  cálculo ≤500 ms con hasta 5 000 nodos y 15 000 aristas, p95 caliente
+  ≤300 ms y aumento estable ≤50 MiB como presupuesto del prototipo,
+  mapa ≤3 s, ficha caliente ≤1 s y búsqueda p95 ≤1 s. Tener en cuenta
+  páginas de 16 KB en el binario completo y en ejecución. Las pruebas
+  de la PoC en x86_64 no acreditan ARM64 físico ni 16 KB reales.
+
+### Prioridad y secuencia del MVP Android
+
+El SRS 3.0.0 local, `DocumentosContext/Documentacion de AnteProyecto.md`,
+es un borrador. AC-05, RF-MAP-003 y RNF-DIS-002 exigen mapa, búsqueda,
+ficha y ruta sin conexión. RF-RUT-001 a 003 y RF-ACC-001/002 incluyen
+funciones cuya aceptación requiere validar la cartografía y la
+accesibilidad. El anteproyecto propone Drift, un cliente web compartido
+y planos interiores interactivos. El código actual usa SQLite mediante
+`sqflite`, distribuye la app cartográfica solo en móvil y conserva
+indicaciones interiores textuales. Las diferencias requieren decisión
+de producto para la aceptación completa del SRS.
+
+| Prioridad | Hallazgo y acción |
+| --- | --- |
+| P0 · Carencia confirmada | **Fase 4.** Persistir el catálogo publicado y versionado en SQLite. Reutilizar repositorios y búsqueda. Entregar un conjunto inicial local para el primer arranque sin red y sincronizar oportunistamente con Supabase mediante transacciones que conserven el último conjunto válido y apliquen bajas. Probar arranque, búsqueda, ficha, reinicio y pérdida de red. El esquema offline existente solo cubre nodos y aristas antiguos. |
+| P0 · Carencia confirmada | **Fase 5.** Garantizar cobertura cartográfica local del campus con el SDK Mapbox. Definir provisión inicial compatible con sus términos, descarga explícita y reanudable, estado de disponibilidad y recuperación. Comprobar que un arranque desconectado use recursos instalados sin depender de la caché ambiental. Si la instalación previa de recursos es indispensable, reflejarla en el alcance de entrega y validar el requisito de primer arranque. |
+| P0 · Bloqueo de aceptación en dispositivo | **Rutas reales y entrega Android.** El GeoJSON actual no tiene accesos exteriores verificados habilitados. JOSM y la validación en campo deben aportar un grafo y al menos un conjunto mínimo de destinos comprobados sin `VALHALLA_TEST_ACCESS`, incluido revisar el ajuste de ~21 m en Biblioteca. Probar el APK seleccionando offline en un ARM64 físico y con el host HTTP y Supabase inaccesibles. El Gradle actual firma release con la clave debug. Configurar firma de distribución y validar la ejecución en 16 KB antes de distribuir a destinos que la requieran. |
+| P0 · Riesgo para habilitar escrituras administrativas | **Panel web.** El SQL versionado permite insertar y actualizar el perfil propio sin restringir `rol_app` en esas políticas. `es_admin_o_ti()` confía en ese campo. La posibilidad de elevar privilegios depende de los permisos efectivos del entorno y no se comprobó en producción. Antes de habilitar escritura, separar el otorgamiento de roles de la edición del perfil y probar en un entorno aislado que lectores y editores no puedan asignarse permisos. Requerir MFA para roles de escritura, RLS con mínimo privilegio y bitácora inalterable. Ninguna clave de servicio en el navegador. [Esquema y políticas SQL](../modelo-datos.sql). |
+| P1 · Pruebas y deuda técnica | Medir arranque, latencia, memoria, batería, almacenamiento y sesiones largas en ARM64. Completar `no_route`, incompatibilidad real, recuperación y restauración. Evaluar Variant API de Gradle cuando se trabaje en empaquetado. Validar iOS HTTP en Xcode si se incluye una entrega temporal conectada. |
+| P2 · Diferible del MVP Android | Valhalla nativo en iOS, distribución remota de grafos en producción y análisis del origen de los huecos en los APK debug. La disponibilización permanente y optimización del servidor Valhalla HTTP quedan fuera de los requisitos del MVP Android. |
+
+Para el **11 de diciembre de 2026**, objetivo provisional, iniciar fase 4
+y reservar un frente de panel web separado de la app móvil. El mínimo del
+panel comprende acceso institucional con MFA, alta, edición y baja lógica
+de espacios con validación y trazabilidad (RF-ADM-001/002/003/005). Mantener
+avisos con vigencia (RF-ADM-006) como siguiente entrega del panel. El
+panel publica datos del catálogo que el móvil sincroniza al recuperar
+conexión. Mantener la firma y distribución de grafos como proceso
+separado. La fase 4, el panel en pruebas y la preparación de regiones
+Mapbox pueden avanzar con datos actuales mientras progresa JOSM.
+La aceptación conjunta requiere un arranque frío y una ruta real sin
+servidor HTTP, con el catálogo y el mapa disponibles localmente, más la
+validación de los accesos con el grafo definitivo.

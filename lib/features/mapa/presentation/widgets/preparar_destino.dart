@@ -239,6 +239,10 @@ class _PanelRutaState extends ConsumerState<PanelRuta> {
                                                 1 =>
                                   'Llegada',
                                 null when estado.paso != null => 'Guiado a pie',
+                                null
+                                    when estado.motorLocal ==
+                                        FaseMotorLocal.inicializando =>
+                                  'Preparando motor offline',
                                 null when estado.ruta.isLoading =>
                                   'Calculando ruta',
                                 null when estado.ruta.value != null =>
@@ -843,9 +847,11 @@ class _ResumenRuta extends ConsumerWidget {
     final cobertura = ref.watch(coberturaPreviaRutaProvider);
     final errorConfiguracion = ref.watch(configuracionRutaProvider);
     final usaMotorOffline = ref.watch(motorRutaProvider) == MotorRuta.offline;
-    final gps = estado.origenGps
-        ? ref.watch(posicionActualProvider).value
+    final cambioGrafo = ref.watch(cambioGrafoProvider);
+    final ubicacion = estado.origenGps
+        ? ref.watch(posicionActualProvider)
         : null;
+    final gps = ubicacion?.value;
     final gpsUtilizable =
         gps != null &&
         (usaMotorOffline || cobertura?.contiene(gps.coordenadas) == true);
@@ -881,10 +887,13 @@ class _ResumenRuta extends ConsumerWidget {
         !accesos.hasError &&
         !edificios.hasError &&
         !mismoEdificio &&
+        !cambioGrafo &&
         destino != null &&
         (origen != null ||
             gpsUtilizable ||
-            (estado.origenGps && gps == null && ruta != null)) &&
+            (estado.origenGps &&
+                gps == null &&
+                ubicacion?.isLoading == false)) &&
         !estado.ruta.isLoading;
 
     return Column(
@@ -904,11 +913,21 @@ class _ResumenRuta extends ConsumerWidget {
           const _Aviso(
             'Origen y destino están en el mismo edificio. Consulta el catálogo; no hay una red interior validada.',
           ),
-        if (datosCargando || estado.ruta.isLoading)
+        if (cambioGrafo) const _Aviso('Cambiando el grafo offline.'),
+        if (!mismoEdificio &&
+            usaMotorOffline &&
+            !cambioGrafo &&
+            estado.motorLocal == FaseMotorLocal.disponible)
+          const _Aviso('Motor offline disponible.'),
+        if (datosCargando || estado.ruta.isLoading || cambioGrafo)
           LinearProgressIndicator(
-            semanticsLabel: estado.ruta.isLoading
-                ? 'Calculando ruta'
-                : 'Cargando accesos',
+            semanticsLabel: switch (estado.motorLocal) {
+              _ when cambioGrafo => 'Cambiando el grafo offline',
+              FaseMotorLocal.inicializando => 'Preparando motor offline',
+              _ when ubicacion?.isLoading == true => 'Actualizando ubicación',
+              _ when estado.ruta.isLoading => 'Calculando ruta',
+              _ => 'Cargando accesos',
+            },
           ),
         if (accesos.hasError || edificios.hasError)
           TextButton(

@@ -684,3 +684,192 @@ esa compilación con v2 activa, el arranque puede recuperar v1 y limpiar
 v2 si queda sin referencias. El comportamiento se dedujo del código y
 queda sin prueba en el emulador. Los APK ya compilados conservan los
 assets que tenían al generarse.
+
+## Fase 3C.5 · Integración funcional
+
+El panel «Cómo llegar» presenta la preparación del motor local en el
+primer cálculo, indica su disponibilidad y muestra los errores tipados.
+«Volver a calcular» conserva las selecciones, incluso tras un fallo al
+abrir el grafo. Un error de cobertura mantiene el motor disponible.
+«No hay conexión con el motor de rutas» pertenece al modo HTTP.
+
+Antes de esperar el GPS, el ViewModel reserva la solicitud. Las nuevas
+selecciones y la cancelación invalidan su resultado. No se inicia otro
+cálculo mientras hay una solicitud vigente, un cambio de grafo o guiado.
+El cambio de grafo por el ViewModel invalida la vista previa y se
+bloquea durante el guiado. La verificación de cobertura sigue usando
+el grafo devuelto por la misma operación JNI. No hay cambios en Kotlin,
+Gradle, los proveedores, la distribución ni los accesos.
+
+### Validación local
+
+```bash
+mkdir -p "$HOME/.cache/potro-flutter-tmp"
+flutter pub get
+flutter analyze --no-fatal-infos
+TMPDIR="$HOME/.cache/potro-flutter-tmp" flutter test --concurrency=1
+python3 tools/kml_a_geojson.py --check
+git diff --check
+```
+
+En el entorno de esta intervención, `dart analyze` registró los 27
+avisos informativos conocidos, sin errores ni advertencias. Las 100
+pruebas Dart/Flutter pasaron con `flutter_tester` aislado, binding
+automatizado y hit testing estricto. Flutter CLI no pudo escribir
+`engine.stamp.tmp.*` y `engine.realm` en la caché de solo lectura
+del SDK. Las pruebas con canal simulado comprueban el contrato y la
+interfaz. El desarrollador ejecutó después la compilación y validación
+nativa del APK corregido.
+
+### Validación manual en Android
+
+Con el grafo original y el AAR local ya disponibles, ejecuta desde la raíz.
+La bandera de accesos de prueba se usa solo para repetir las rutas
+técnicas del emulador debug.
+
+```bash
+flutter emulators --launch micro_ai
+flutter devices
+adb -s emulator-5554 emu geo fix -98.6828264000 19.9816646500
+(
+  set -eu
+  test ! -e android/app/src/debug/assets/valhalla_lab_key.der
+  ORG_GRADLE_PROJECT_valhallaOffline=local flutter run --debug -d emulator-5554 \
+    --dart-define=VALHALLA_ENGINE=offline --dart-define=VALHALLA_TEST_ACCESS=true
+)
+```
+
+Carga el mapa y el catálogo conectado. Selecciona el origen y el
+destino de una ruta de referencia antes de calcular. Detén Valhalla HTTP
+si está en ejecución y aísla el emulador desde otra terminal.
+
+```bash
+bash tools/routing/run.sh stop
+adb -s emulator-5554 shell cmd connectivity airplane-mode enable
+adb -s emulator-5554 shell svc wifi disable
+adb -s emulator-5554 shell dumpsys connectivity | rg 'Active default network'
+```
+
+Comprueba el cálculo con la red predeterminada ausente. Usa DOC-1 a
+Biblioteca (414 m) o el GPS simulado a Biblioteca (308 m). Confirma
+geometría, instrucciones y retorno desde segundo plano. Prueba pulsar
+dos veces, cambiar de destino o cancelar mientras se prepara el motor,
+y reintentar sin perder las selecciones tras una ubicación fuera de
+cobertura.
+
+Para la regresión HTTP, sal de la sesión `flutter run` y vuelve a
+conectar el emulador. Inicia el servidor y ejecuta el APK sin el wrapper.
+
+```bash
+adb -s emulator-5554 shell cmd connectivity airplane-mode disable
+adb -s emulator-5554 shell svc wifi enable
+bash tools/routing/run.sh start
+python3 tools/routing/mobile_config.py routing/data/graph/metrics.json > routing/data/valhalla-mobile.json
+ORG_GRADLE_PROJECT_valhallaOffline=off flutter run --debug -d emulator-5554 \
+  --dart-define=VALHALLA_ENGINE=http --dart-define=VALHALLA_TEST_ACCESS=true \
+  --dart-define-from-file=routing/data/valhalla-mobile.json \
+  --dart-define=VALHALLA_BASE_URL=http://10.0.2.2:8002
+```
+
+Calcula con el servidor activo. Detén el servidor para comprobar el
+error de conexión y vuelve a iniciarlo. Reintenta la misma selección
+sin reiniciar la aplicación. Repite sin `VALHALLA_TEST_ACCESS` para
+confirmar que se mantienen las restricciones de accesos.
+
+iOS puede usar el motor HTTP con `VALHALLA_BASE_URL` HTTPS y los
+`VALHALLA_GRAPH_*` del grafo servido. El mínimo sigue en iOS 15 y la
+validación queda pendiente en macOS/Xcode. El catálogo y los mapas
+offline corresponden a fases posteriores.
+
+### BUG-3C5-001 · Validación de cámara
+
+El commit base `fb8fd13b7231db4521f6b0678b4c6246f1aa5f4a` ya llamaba a
+`_mover()` desde `didUpdateWidget` para centrar GPS o un edificio.
+Con zoom explícito, la rama que espera al controlador no se ejecutaba y
+la lectura de `context.size` ocurría durante build. El encuadre de ruta
+ya difería la primera lectura. Los movimientos de GPS, edificio, campus,
+zoom y encuadre pasan ahora por un callback por frame. Se usan las
+dimensiones del layout vigente y la orden más reciente. La comprobación
+tras esperar a Mapbox evita aplicar respuestas de una geometría anterior
+o tras desmontar el widget.
+
+En Ubuntu, ejecuta el caso dirigido y continúa con el
+[arranque offline de 3C.5](#validación-manual-en-android). Desde otra
+terminal, observa los registros del proceso actual sin limpiar logcat.
+
+```bash
+mkdir -p "$HOME/.cache/potro-flutter-tmp"
+TMPDIR="$HOME/.cache/potro-flutter-tmp" flutter test --concurrency=1 test/features/mapa/presentation/mapa_mapbox_camara_test.dart
+pid=$(adb -s emulator-5554 shell pidof -s com.example.potro_mapa | tr -d '\r')
+test -n "$pid" && adb -s emulator-5554 logcat --pid="$pid" -v threadtime -T 1
+```
+
+Pulsa «Mi ubicación actual», cambia entre edificios y calcula dos rutas
+con extremos diferentes. Prueba los controles de zoom y «Centrar campus».
+Comprueba el centro y el espacio que reserva el panel. Minimiza el panel,
+usa «Encuadrar recorrido» y sal del mapa durante un encuadre. Confirma
+que el registro queda libre de `Cannot get size during build` y que se
+aplica el último encuadre solicitado. La regresión ya reproduce el error
+del commit base con el widget real y un controlador simulado. La
+animación y el padding del mapa nativo pasaron la validación del desarrollador
+en el emulador de laboratorio.
+
+
+### Cierre de 3C.5 · Evidencias del 30 de noviembre
+
+**12/12 comprobaciones funcionales y 8/8 de cámara aprobadas** según el desarrollador en Android API 34 x86_64 (`micro_ai`). El cierre cubre el laboratorio.
+
+| ID | Evidencia comunicada por el desarrollador |
+| --- | --- |
+| F01 | Flutter CLI en Ubuntu: 103/103 en ~7 s, incluidas tres regresiones de cámara. |
+| F02 | `flutter analyze --no-fatal-infos`: 0 errores, 0 advertencias, 27 avisos conocidos. KML/GeoJSON y `git diff --check` conformes. |
+| F03 | APK offline corregido, debug x86_64, compilado en 11,8 s e instalado conservando datos. |
+| F04 | Inicialización local e interfaz disponibles. |
+| F05 | Nuevo cálculo offline por JNI con red predeterminada ausente, contenedores apagados y servidor HTTP detenido. |
+| F06–F07 | Solicitudes repetidas y cambios de destino pasan en la app y en pruebas automatizadas. La prueba Android no midió solapamiento entre solicitudes. |
+| F08–F09 | Con el servidor detenido, «No hay conexión con el motor de rutas.» El reintento falló de forma controlada y conservó Biblioteca (BIB-01) y Docencia 1 (DOC-1). El caso cubre HTTP. La recuperación ante corrupción local sigue pendiente de comprobaciones adicionales. |
+| F10 | `schema=1, active=1, previous=2, highest=2, locked=false`. Directorios v1 y v2 conservados, staging vacío. La autenticación de v2 requiere la clave de laboratorio. |
+| F11–F12 | Regresión y recuperación HTTP verificadas visualmente y con registros de solicitudes. La sesión conservó PID 8600 y ambas selecciones. Los registros filtrados carecen de códigos HTTP 200 explícitos. |
+| C01–C08 | Centrar GPS, seleccionar Biblioteca, alternar edificios rápidamente, encuadrar GPS–Biblioteca y DOC-1–Biblioteca, comprobar padding, salir y volver al mapa, y recalcular offline. La revisión corregida no reprodujo `Cannot get size during build`. |
+
+Offline, PID 7282, ventana 11:35:21–11:36:28 CST. Los registros comunicados de
+`bidirectional_a*` fueron 11:35:43.256, 11:36:03.585, 11:36:03.892, 11:36:04.098,
+11:36:06.190, 11:36:06.354 y 11:36:06.557. Las siete entradas corresponden al
+algoritmo y no permiten contar solicitudes independientes. El desarrollador
+no observó excepciones ni cierres fatales.
+
+HTTP 3.9.3, red predeterminada 103. Solicitudes comunicadas en CST:
+11:39:45.589104, 11:39:50.167804 y 11:39:57.420209. Servidor indisponible
+a las 11:40:46, recuperado a las 11:42:04. Nuevo `POST /route` a las
+11:42:09.088981 y fin de prueba a las 11:42:22. La captura del error y las
+observaciones visuales fueron comunicadas por el desarrollador.
+
+#### Inspección directa de los APK existentes
+
+| APK debug x86_64 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `tools/routing/poc_mobile/.local/graph-lab.G9aRa0/3c5-offline-camera-fixed-x86_64-debug.apk` | 156 088 052 | `22212628c6b27112f9cb141b2fc8e5165e25e76f21c386dc0dd49b3dd3578243` |
+| `build/app/outputs/flutter-apk/app-x86_64-debug.apk` | 156 087 801 | `c23cf93410ad868dccdf2e86db4f8dc659873c2882ca6bd12f52e010c18098ba` |
+
+El APK offline tiene el wrapper x86_64 de 7 974 584 bytes y tres entradas
+`routing_offline`: configuración, manifest y tar de 30 720 bytes. El hash
+del tar coincide con el de referencia. Esas entradas y el wrapper faltan en
+el inventario ZIP HTTP. Ambos ZIP carecen de entradas duplicadas y de la
+clave pública de laboratorio. Tampoco apareció la secuencia binaria exacta
+del DER archivado en los APK. La inspección consultó nombres y datos de
+enrutamiento, sin exponer la configuración de credenciales del cliente.
+
+El offline añade 9 369 919 bytes al sumar los tamaños comprimidos de
+las entradas ZIP. El HTTP tiene 9 369 668 bytes más fuera de esas
+cargas, principalmente huecos entre entradas. Ambos tienen un bloque
+de firma de 4 096 bytes. El saldo es de 251 bytes y ambos se muestran
+como 149 MiB. Se identificó dónde está la diferencia. El origen de los
+huecos en el proceso de empaquetado sigue sin confirmarse. La comparación
+debug no mide el incremento de distribución en release.
+
+En esta auditoría se verificaron los artefactos sin compilar ni instalar.
+Se ejecutaron KML/GeoJSON (1/14/10/6 entidades) y `git diff --check`.
+`flutter pub get` quedó bloqueado por el SDK de solo lectura al escribir
+`engine.stamp.tmp.*` y `engine.realm`. Se reutilizó la suite estándar
+comunicada para la misma revisión funcional.
+[Compatibilidad y pendientes de 3C.6](docs/arquitectura/NAVEGACION_OFFLINE.md#auditoría-consolidada-de-3c6-y-camino-al-mvp).

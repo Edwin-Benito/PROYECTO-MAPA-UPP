@@ -156,6 +156,31 @@ void main() {
     },
   );
 
+  test('renueva la inicialización después de perder el actor nativo', () async {
+    var inicializaciones = 0;
+    var rutas = 0;
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'initialize') {
+        inicializaciones++;
+        return _metadata;
+      }
+      if (++rutas == 1) throw PlatformException(code: 'not_initialized');
+      return respuesta;
+    });
+    final cliente = ValhallaLocalRoutingService(esAndroid: true);
+    await cliente.inicializar();
+    expect(cliente.inicializado, isTrue);
+    expect(rutas, 0);
+    await expectLater(
+      cliente.calcular(origen: _origen, destino: _destino),
+      error(TipoErrorRuta.motorLocalNoDisponible),
+    );
+    expect(cliente.inicializado, isFalse);
+    await cliente.calcular(origen: _origen, destino: _destino);
+    expect(inicializaciones, 2);
+    expect(cliente.inicializado, isTrue);
+  });
+
   test(
     'rechaza coordenadas inválidas y fuera del grafo antes de calcular',
     () async {
@@ -286,5 +311,13 @@ void main() {
           .calcular(origen: _origen, destino: _destino),
       error(TipoErrorRuta.plataformaNoCompatible),
     );
+    await expectLater(
+      (container.read(routingServiceProvider) as RoutingServiceLocal)
+          .inicializar(),
+      error(TipoErrorRuta.plataformaNoCompatible),
+    );
+    final http = ProviderContainer();
+    addTearDown(http.dispose);
+    expect(http.read(routingServiceProvider), isA<ValhallaRoutingService>());
   });
 }

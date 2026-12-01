@@ -97,6 +97,12 @@ abstract interface class RoutingService {
   });
 }
 
+/// Motor local que necesita preparar recursos antes del primer cálculo.
+abstract interface class RoutingServiceLocal implements RoutingService {
+  bool get inicializado;
+  Future<void> inicializar();
+}
+
 enum TipoErrorRuta {
   configuracion,
   esperaAgotada,

@@ -71,6 +71,7 @@ class _MapaMapboxState extends State<MapaMapbox> {
   String? _jsonPines, _jsonRuta, _jsonUbicacion;
   List<LatLng>? _rutaEncuadrada;
   int _ordenCamara = 0;
+  VoidCallback? _camaraPendiente;
   StreamSubscription<MapContentGestureContext>? _pan, _zoom;
 
   void _soltarGestos() {
@@ -81,6 +82,7 @@ class _MapaMapboxState extends State<MapaMapbox> {
 
   @override
   void dispose() {
+    _camaraPendiente = null;
     _soltarGestos();
     super.dispose();
   }
@@ -155,7 +157,9 @@ class _MapaMapboxState extends State<MapaMapbox> {
   }
 
   Future<void> _crearMapa(MapboxMap mapa) async {
+    if (!mounted) return;
     _mapa = mapa;
+    final ordenInicial = ++_ordenCamara;
     _soltarGestos();
     _pan = mapa.gestures.pan.gestureEvents.listen((_) => _gestoMapa());
     _zoom = mapa.gestures.zoom.gestureEvents.listen((_) => _gestoMapa());
@@ -192,8 +196,9 @@ class _MapaMapboxState extends State<MapaMapbox> {
       await mapa.compass.updateSettings(
         CompassSettings(position: OrnamentPosition.TOP_LEFT, marginTop: 62),
       );
-      if (widget.centrarGps case final p? when mounted) {
-        await _mover(centro: p.coordenadas, zoom: 17);
+      if (widget.centrarGps case final p?
+          when _camaraVigente(mapa, ordenInicial)) {
+        _mover(centro: p.coordenadas, zoom: 17);
       }
     } on Exception {
       _mostrarError(mapa, 'No se pudo configurar la cámara.');
@@ -499,28 +504,46 @@ class _MapaMapboxState extends State<MapaMapbox> {
       _mover(centro: widget.centrarGps!.coordenadas, zoom: 17);
     } else if (widget.geometriaRuta.isNotEmpty) {
       if (cambioRuta || recuperaEspacio) _encuadrarRuta();
-    } else if (cambioSeleccion &&
-        widget.geografia.puntoEdificio(widget.seleccionado) != null) {
-      _mover(
-        centro: widget.geografia.puntoEdificio(widget.seleccionado),
-        zoom: 17,
-      );
+    } else if (cambioSeleccion) {
+      final centro = widget.geografia.puntoEdificio(widget.seleccionado);
+      if (centro != null) {
+        _mover(centro: centro, zoom: 17);
+      } else {
+        _ordenCamara++;
+      }
     }
+  }
+
+  bool _camaraVigente(MapboxMap mapa, int orden) =>
+      mounted && identical(mapa, _mapa) && orden == _ordenCamara;
+
+  void _programarCamara(
+    Future<void> Function(MapboxMap mapa, int orden, Size tamano) operar,
+  ) {
+    final mapa = _mapa;
+    if (!mounted || mapa == null) return;
+    final orden = ++_ordenCamara;
+    final framePendiente = _camaraPendiente != null;
+    // didUpdateWidget puede ejecutarse antes de que el mapa tenga su nuevo tamaño.
+    _camaraPendiente = () {
+      if (!_camaraVigente(mapa, orden)) return;
+      if (context.size case final tamano?) {
+        unawaited(operar(mapa, orden, tamano));
+      }
+    };
+    if (framePendiente) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final aplicar = _camaraPendiente;
+      _camaraPendiente = null;
+      aplicar?.call();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _encuadrarRuta() {
     final ruta = widget.geometriaRuta;
-    final mapa = _mapa;
-    if (mapa == null || ruta.length < 2 || identical(_rutaEncuadrada, ruta)) {
-      return;
-    }
-    final orden = ++_ordenCamara;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      bool vigente() =>
-          mounted && identical(mapa, _mapa) && orden == _ordenCamara;
-      if (!vigente()) return;
-      final tamano = context.size;
-      if (tamano == null) return;
+    if (ruta.length < 2 || identical(_rutaEncuadrada, ruta)) return;
+    _programarCamara((mapa, orden, tamano) async {
       final padding = espacioEncuadreRuta(
         tamano,
         inferior: widget.margenInferior,
@@ -535,7 +558,7 @@ class _MapaMapboxState extends State<MapaMapbox> {
           19,
           null,
         );
-        if (!mounted || !vigente()) return;
+        if (!mounted || !_camaraVigente(mapa, orden)) return;
         if (espacioEncuadreRuta(
               context.size ?? tamano,
               inferior: widget.margenInferior,
@@ -547,10 +570,11 @@ class _MapaMapboxState extends State<MapaMapbox> {
         _rutaEncuadrada = ruta;
         await _aplicarCamara(mapa, camara, orden);
       } on Exception {
-        if (vigente()) _mostrarError(mapa, 'No se pudo encuadrar la ruta.');
+        if (_camaraVigente(mapa, orden)) {
+          _mostrarError(mapa, 'No se pudo encuadrar la ruta.');
+        }
       }
     });
-    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _aplicarCamara(
@@ -558,8 +582,9 @@ class _MapaMapboxState extends State<MapaMapbox> {
     CameraOptions camara,
     int orden,
   ) async {
+    if (!_camaraVigente(mapa, orden)) return;
     await mapa.cancelCameraAnimation();
-    if (!mounted || !identical(mapa, _mapa) || orden != _ordenCamara) return;
+    if (!mounted || !_camaraVigente(mapa, orden)) return;
     final duracion = TemaMapa.transicion(context);
     if (duracion == Duration.zero) {
       await mapa.setCamera(camara);
@@ -576,35 +601,30 @@ class _MapaMapboxState extends State<MapaMapbox> {
     _rutaEncuadrada = widget.geometriaRuta;
   }
 
-  Future<void> _mover({
-    LatLng? centro,
-    double? zoom,
-    double incremento = 0,
-  }) async {
-    final mapa = _mapa;
-    if (mapa == null) return;
-    final orden = ++_ordenCamara;
-    try {
-      final destino = zoom ?? (await mapa.getCameraState()).zoom + incremento;
-      if (!mounted || !identical(mapa, _mapa) || orden != _ordenCamara) return;
-      final camara = CameraOptions(
-        center: centro == null ? null : _punto(centro),
-        zoom: destino.clamp(kZoomMinimo, kZoomMaximo).toDouble(),
-        padding: MbxEdgeInsets(
-          top: 0,
-          left: 0,
-          bottom: widget.margenInferior
-              .clamp(0.0, (context.size?.height ?? 0) / 2)
-              .toDouble(),
-          right: widget.margenLateral
-              .clamp(0.0, (context.size?.width ?? 0) / 2)
-              .toDouble(),
-        ),
-      );
-      await _aplicarCamara(mapa, camara, orden);
-    } on Exception {
-      _mostrarError(mapa, 'No se pudo mover la cámara.');
-    }
+  void _mover({LatLng? centro, double? zoom, double incremento = 0}) {
+    _programarCamara((mapa, orden, tamano) async {
+      try {
+        final destino = zoom ?? (await mapa.getCameraState()).zoom + incremento;
+        if (!_camaraVigente(mapa, orden)) return;
+        final camara = CameraOptions(
+          center: centro == null ? null : _punto(centro),
+          zoom: destino.clamp(kZoomMinimo, kZoomMaximo).toDouble(),
+          padding: MbxEdgeInsets(
+            top: 0,
+            left: 0,
+            bottom: widget.margenInferior
+                .clamp(0.0, tamano.height / 2)
+                .toDouble(),
+            right: widget.margenLateral.clamp(0.0, tamano.width / 2).toDouble(),
+          ),
+        );
+        await _aplicarCamara(mapa, camara, orden);
+      } on Exception {
+        if (_camaraVigente(mapa, orden)) {
+          _mostrarError(mapa, 'No se pudo mover la cámara.');
+        }
+      }
+    });
   }
 
   @override

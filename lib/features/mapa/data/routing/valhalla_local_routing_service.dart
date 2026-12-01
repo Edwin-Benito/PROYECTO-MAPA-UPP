@@ -6,11 +6,20 @@ import '../../domain/repositories/routing_service.dart';
 import 'gestion_grafo_android.dart';
 import 'valhalla_codec.dart';
 
-final class ValhallaLocalRoutingService implements RoutingService {
+final class ValhallaLocalRoutingService implements RoutingServiceLocal {
   ValhallaLocalRoutingService({required this.esAndroid});
 
   final bool esAndroid;
   Future<CoberturaGrafo>? _inicializacion;
+  bool _inicializado = false;
+
+  @override
+  bool get inicializado => _inicializado;
+
+  @override
+  Future<void> inicializar() => _traducirErrores(() async {
+    await _obtenerCobertura();
+  });
 
   @override
   Future<ResultadoRuta> calcular({
@@ -21,8 +30,8 @@ final class ValhallaLocalRoutingService implements RoutingService {
       throw const ErrorRuta(TipoErrorRuta.plataformaNoCompatible);
     }
     final inicio = validarPuntosRuta(origen, destino);
-    try {
-      var zona = await (_inicializacion ??= _inicializar());
+    return _traducirErrores(() async {
+      var zona = await _obtenerCobertura();
       // El canal versionado valida con el grafo de la misma operación JNI.
       if (zona.distribucion == null &&
           (!zona.contiene(inicio) || !zona.contiene(destino.coordenadas))) {
@@ -63,11 +72,20 @@ final class ValhallaLocalRoutingService implements RoutingService {
         cobertura: zona,
         motor: MotorRuta.offline,
       ));
+    });
+  }
+
+  Future<T> _traducirErrores<T>(Future<T> Function() accion) async {
+    Future<CoberturaGrafo>? intento;
+    try {
+      final resultado = accion();
+      intento = _inicializacion;
+      return await resultado;
     } on MissingPluginException {
+      if (identical(intento, _inicializacion)) _olvidarInicializacion();
       throw const ErrorRuta(TipoErrorRuta.motorLocalNoIncluido);
     } on PlatformException catch (error) {
-      if (error.code == 'not_initialized') _inicializacion = null;
-      throw ErrorRuta(switch (error.code) {
+      final tipo = switch (error.code) {
         'graph_missing' => TipoErrorRuta.grafoAusente,
         'graph_corrupt' => TipoErrorRuta.grafoCorrupto,
         'graph_incompatible' => TipoErrorRuta.grafoIncompatible,
@@ -80,7 +98,16 @@ final class ValhallaLocalRoutingService implements RoutingService {
           TipoErrorRuta.motorLocalNoDisponible,
         ),
         _ => TipoErrorRuta.motorLocalNoDisponible,
-      });
+      };
+      if (identical(intento, _inicializacion) &&
+          (tipo == TipoErrorRuta.motorLocalNoDisponible ||
+              tipo == TipoErrorRuta.motorLocalNoIncluido ||
+              tipo == TipoErrorRuta.grafoAusente ||
+              tipo == TipoErrorRuta.grafoCorrupto ||
+              tipo == TipoErrorRuta.grafoIncompatible)) {
+        _olvidarInicializacion();
+      }
+      throw ErrorRuta(tipo);
     } on FormatException {
       throw const ErrorRuta(TipoErrorRuta.respuestaInvalida);
     } on TypeError {
@@ -88,15 +115,29 @@ final class ValhallaLocalRoutingService implements RoutingService {
     }
   }
 
+  Future<CoberturaGrafo> _obtenerCobertura() {
+    if (!esAndroid) {
+      throw const ErrorRuta(TipoErrorRuta.plataformaNoCompatible);
+    }
+    return _inicializacion ??= _inicializar();
+  }
+
+  void _olvidarInicializacion() {
+    _inicializacion = null;
+    _inicializado = false;
+  }
+
   Future<CoberturaGrafo> _inicializar() async {
     try {
       final datos = await canalRutasOffline.invokeMapMethod<String, String>(
         'initialize',
       );
-      return _leerCobertura(datos ?? const {});
+      final cobertura = _leerCobertura(datos ?? const {});
+      _inicializado = true;
+      return cobertura;
     } catch (_) {
       // Las rutas simultáneas comparten el intento. El siguiente cálculo puede reintentar.
-      _inicializacion = null;
+      _olvidarInicializacion();
       rethrow;
     }
   }
