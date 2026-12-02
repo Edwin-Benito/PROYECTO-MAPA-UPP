@@ -32,11 +32,15 @@ class FiltroChips extends StatelessWidget {
               avatar: Icon(iconoCategoria(categoria), size: 16),
               label: Text(etiquetaCategoria(categoria)),
               selected: seleccionadas.contains(categoria),
-              onSelected: (activa) => onSeleccionada([
-                for (final previa in seleccionadas)
-                  if (previa != categoria) previa,
-                if (activa) categoria,
-              ]),
+              onSelected:
+                  !seleccionadas.contains(categoria) &&
+                      seleccionadas.length >= 3
+                  ? null
+                  : (activa) => onSeleccionada([
+                      for (final previa in seleccionadas)
+                        if (previa != categoria) previa,
+                      if (activa) categoria,
+                    ]),
             ),
           ),
       ],

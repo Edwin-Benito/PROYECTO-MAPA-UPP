@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../catalogo/presentation/catalogo_providers.dart';
 import '../../../../core/tema/tema.dart';
 import '../../../../core/tema/tema_mapa.dart';
 import '../../../../core/utils/etiquetas.dart';
@@ -20,11 +21,7 @@ import '../../domain/repositories/routing_service.dart';
 import '../viewmodels/mapa_viewmodel.dart';
 import '../viewmodels/ruta_viewmodel.dart';
 
-void mostrarPreparacionRuta(
-  BuildContext context,
-  DestinoCatalogo destino, {
-  VoidCallback? cerrarPanel,
-}) {
+void mostrarPreparacionRuta(BuildContext context, DestinoCatalogo destino) {
   final router = GoRouter.of(context);
   final ruta = ProviderScope.containerOf(
     context,
@@ -32,7 +29,6 @@ void mostrarPreparacionRuta(
   ).read(rutaViewModelProvider.notifier);
   FocusScope.of(context).unfocus();
   ruta.abrir(destino);
-  cerrarPanel?.call();
   router.go('/mapa');
 }
 
@@ -58,16 +54,19 @@ DestinoCatalogo _destinoEdificio(Edificio edificio) => DestinoCatalogo(
 );
 
 final _resultadosDestino = FutureProvider.autoDispose
-    .family<List<ResultadoBusqueda>, ({String consulta, String filtros})>(
-      (ref, criterios) => ref.watch(buscarGlobalProvider)(
+    .family<List<ResultadoBusqueda>, ({String consulta, String filtros})>((
+      ref,
+      criterios,
+    ) {
+      ref.watch(revisionCatalogoProvider);
+      return ref.watch(buscarGlobalProvider)(
         criterios.consulta,
         categorias: criterios.filtros.isEmpty
             ? null
             : criterios.filtros.split(','),
         limite: 30,
-      ),
-      retry: (_, _) => null,
-    );
+      );
+    }, retry: (_, _) => null);
 
 enum _Campo { origen, destino }
 
@@ -316,11 +315,7 @@ class _PanelRutaState extends ConsumerState<PanelRuta> {
                                   ),
                                 ),
                                 child: FiltroChips(
-                                  categorias: const [
-                                    'edificio',
-                                    ...kCategoriasEspacio,
-                                    'cubiculo',
-                                  ],
+                                  categorias: kCategoriasBusqueda,
                                   seleccionadas: _filtros,
                                   onSeleccionada: (filtros) => setState(
                                     () => _filtros = filtros.toSet(),
@@ -720,7 +715,7 @@ class _ResultadosSelector extends ConsumerWidget {
     final opciones = [
       for (final edificio in edificios)
         if ((filtros.isEmpty || filtros.contains('edificio')) &&
-            coincideBusqueda('${edificio.nombre} ${edificio.codigo}', consulta))
+            coincideBusqueda(edificio.textoBusqueda, consulta))
           _destinoEdificio(edificio),
     ];
     final criterios = (

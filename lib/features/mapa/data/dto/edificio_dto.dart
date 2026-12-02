@@ -8,6 +8,7 @@ class EdificioDTO {
   final String id;
   final String nombre;
   final String codigo;
+  final List<String> alias;
   final Map<String, dynamic>? coordenadas;
   final bool activo;
   final String tipoEdificio;
@@ -17,6 +18,7 @@ class EdificioDTO {
     required this.nombre,
     required this.codigo,
     this.coordenadas,
+    this.alias = const [],
     this.activo = true,
     this.tipoEdificio = 'acceso_directo',
   });
@@ -27,6 +29,9 @@ class EdificioDTO {
       id: json['id'] as String,
       nombre: json['nombre'] as String,
       codigo: json['codigo'] as String,
+      alias: List.unmodifiable(
+        (json['alias'] as List?)?.cast<String>() ?? const <String>[],
+      ),
       coordenadas: json['coordenadas'] != null
           ? Map<String, dynamic>.from(json['coordenadas'] as Map)
           : null,
@@ -41,6 +46,7 @@ class EdificioDTO {
       'id': id,
       'nombre': nombre,
       'codigo': codigo,
+      if (alias.isNotEmpty) 'alias': alias,
       'coordenadas': coordenadas,
       'activo': activo,
       'tipo_edificio': tipoEdificio,
@@ -53,6 +59,7 @@ class EdificioDTO {
       id: id,
       nombre: nombre,
       codigo: codigo,
+      alias: alias,
       coordenadas: coordenadas,
       activo: activo,
       tipoEdificio: tipoEdificio,
@@ -65,6 +72,7 @@ class EdificioDTO {
       id: edificio.id,
       nombre: edificio.nombre,
       codigo: edificio.codigo,
+      alias: edificio.alias,
       coordenadas: edificio.coordenadas,
       activo: edificio.activo,
       tipoEdificio: edificio.tipoEdificio,

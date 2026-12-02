@@ -22,6 +22,18 @@ class SupabaseClient {
     );
   }
 
+  Future<void>? _conexion;
+
+  Future<sb.SupabaseClient> conectar() async {
+    try {
+      await (_conexion ??= init());
+      return client;
+    } catch (_) {
+      _conexion = null;
+      rethrow;
+    }
+  }
+
   /// Cliente de Supabase listo para usar.
   sb.SupabaseClient get client => sb.Supabase.instance.client;
 

@@ -1,0 +1,194 @@
+{
+  "esquema": 1,
+  "version": 1,
+  "completo": true,
+  "conteos": {
+    "edificios": 7,
+    "pisos": 7,
+    "tipos": 10,
+    "espacios": 0,
+    "cubiculos": 0,
+    "planos": 0
+  },
+  "edificios": [
+    {
+      "id": "edificio:BIB-01",
+      "codigo": "BIB-01",
+      "nombre": "Biblioteca",
+      "tipo_edificio": "acceso_directo",
+      "coordenadas": {
+        "lat": 19.9802995599431,
+        "lng": -98.6837631166809
+      }
+    },
+    {
+      "id": "edificio:CAF-01",
+      "codigo": "CAF-01",
+      "nombre": "Cafetería 1",
+      "tipo_edificio": "cafeteria",
+      "coordenadas": {
+        "lat": 19.97938019570384,
+        "lng": -98.6845624077344
+      }
+    },
+    {
+      "id": "edificio:CAF-02",
+      "codigo": "CAF-02",
+      "nombre": "Cafetería 2",
+      "tipo_edificio": "cafeteria",
+      "coordenadas": {
+        "lat": 19.97897595598792,
+        "lng": -98.68672754237643
+      }
+    },
+    {
+      "id": "edificio:DOC-1",
+      "codigo": "DOC-1",
+      "nombre": "Edificio de Docencia 1",
+      "tipo_edificio": "acceso_directo",
+      "coordenadas": {
+        "lat": 19.97883466691549,
+        "lng": -98.68624950071452
+      }
+    },
+    {
+      "id": "edificio:DOC-2",
+      "codigo": "DOC-2",
+      "nombre": "Edificio de Docencia 2",
+      "tipo_edificio": "acceso_directo",
+      "coordenadas": {
+        "lat": 19.98110777819995,
+        "lng": -98.68396688850463
+      }
+    },
+    {
+      "id": "edificio:MOD-01",
+      "codigo": "MOD-01",
+      "nombre": "Módulo de Salones 1",
+      "tipo_edificio": "modulo_interno",
+      "coordenadas": {
+        "lat": 19.97965362356694,
+        "lng": -98.68443822056123
+      }
+    },
+    {
+      "id": "edificio:TIENDA-01",
+      "codigo": "TIENDA-01",
+      "nombre": "Tienda/Papelería 1",
+      "tipo_edificio": "tienda",
+      "coordenadas": {
+        "lat": 19.98042525617573,
+        "lng": -98.68557976164459
+      }
+    }
+  ],
+  "pisos": [
+    {
+      "id": "piso:BIB-01:1",
+      "edificio_id": "edificio:BIB-01",
+      "numero": 1,
+      "nombre": "Planta Baja"
+    },
+    {
+      "id": "piso:BIB-01:2",
+      "edificio_id": "edificio:BIB-01",
+      "numero": 2,
+      "nombre": "Planta Alta"
+    },
+    {
+      "id": "piso:DOC-1:1",
+      "edificio_id": "edificio:DOC-1",
+      "numero": 1,
+      "nombre": "Planta Baja"
+    },
+    {
+      "id": "piso:DOC-1:2",
+      "edificio_id": "edificio:DOC-1",
+      "numero": 2,
+      "nombre": "Planta Alta"
+    },
+    {
+      "id": "piso:DOC-2:-1",
+      "edificio_id": "edificio:DOC-2",
+      "numero": -1,
+      "nombre": "Sótano"
+    },
+    {
+      "id": "piso:DOC-2:1",
+      "edificio_id": "edificio:DOC-2",
+      "numero": 1,
+      "nombre": "Planta Intermedia"
+    },
+    {
+      "id": "piso:DOC-2:2",
+      "edificio_id": "edificio:DOC-2",
+      "numero": 2,
+      "nombre": "Segundo Piso"
+    }
+  ],
+  "tipos": [
+    {
+      "id": "tipo:auditorio",
+      "nombre": "Auditorio",
+      "categoria": "auditorio",
+      "icono": "theater_comedy"
+    },
+    {
+      "id": "tipo:aula",
+      "nombre": "Aula",
+      "categoria": "aula",
+      "icono": "school"
+    },
+    {
+      "id": "tipo:biblioteca",
+      "nombre": "Biblioteca",
+      "categoria": "biblioteca",
+      "icono": "library_books"
+    },
+    {
+      "id": "tipo:cafeteria",
+      "nombre": "Cafetería",
+      "categoria": "cafeteria",
+      "icono": "local_cafe"
+    },
+    {
+      "id": "tipo:cubiculo",
+      "nombre": "Cubículo",
+      "categoria": "cubiculo",
+      "icono": "account_circle"
+    },
+    {
+      "id": "tipo:laboratorio",
+      "nombre": "Laboratorio",
+      "categoria": "laboratorio",
+      "icono": "science"
+    },
+    {
+      "id": "tipo:oficina",
+      "nombre": "Oficina",
+      "categoria": "oficina",
+      "icono": "business"
+    },
+    {
+      "id": "tipo:sala_conferencias",
+      "nombre": "Sala de Conferencias",
+      "categoria": "sala_conferencias",
+      "icono": "meeting_room"
+    },
+    {
+      "id": "tipo:sanitario",
+      "nombre": "Sanitario",
+      "categoria": "sanitario",
+      "icono": "restroom"
+    },
+    {
+      "id": "tipo:tienda",
+      "nombre": "Tienda",
+      "categoria": "tienda",
+      "icono": "store"
+    }
+  ],
+  "espacios": [],
+  "cubiculos": [],
+  "planos": []
+}

@@ -1,10 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'package:potro_mapa/core/red/supabase_client.dart';
-import 'package:potro_mapa/features/mapa/data/datasources/supabase_catalogo_datasource.dart';
+import 'package:potro_mapa/core/di/providers.dart';
+import 'package:potro_mapa/features/catalogo/presentation/catalogo_providers.dart';
 import 'package:potro_mapa/features/mapa/data/datasources/supabase_navegacion_datasource.dart';
-import 'package:potro_mapa/features/mapa/data/repositories/catalogo_repository_impl.dart';
 import 'package:potro_mapa/features/mapa/data/repositories/navegacion_repository_impl.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/arista_navegacion.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/edificio.dart';
@@ -20,23 +19,17 @@ import 'package:potro_mapa/features/mapa/domain/usecases/obtener_pisos.dart';
 // Providers de inyección de dependencias de la feature mapa
 // ============================================================================
 
-/// DataSource de Supabase para el catálogo.
-final supabaseCatalogoDataSourceProvider = Provider<SupabaseCatalogoDataSource>(
-  (ref) {
-    return SupabaseCatalogoDataSource(SupabaseClient.instance.client);
-  },
-);
-
 /// DataSource de Supabase para navegación.
 final supabaseNavegacionDataSourceProvider =
     Provider<SupabaseNavegacionDataSource>((ref) {
-      return SupabaseNavegacionDataSource(SupabaseClient.instance.client);
+      return SupabaseNavegacionDataSource(
+        ref.watch(supabaseClientProvider).conectar,
+      );
     });
 
 /// Repositorio de catálogo (implementación concreta).
 final catalogoRepositoryProvider = Provider<CatalogoRepository>((ref) {
-  final dataSource = ref.watch(supabaseCatalogoDataSourceProvider);
-  return CatalogoRepositoryImpl(dataSource);
+  return ref.watch(catalogoLocalProvider);
 });
 
 /// Repositorio de navegación (implementación concreta).
@@ -149,6 +142,7 @@ class MapaViewModel extends AsyncNotifier<List<Edificio>> {
 
   @override
   Future<List<Edificio>> build() async {
+    ref.watch(revisionCatalogoProvider);
     final edificios = await _obtenerEdificios();
     _edificiosCache = edificios;
     return edificios;
@@ -393,6 +387,7 @@ class SeleccionEdificio extends Notifier<String?> {
 }
 
 final pisosEdificioProvider = FutureProvider.autoDispose
-    .family<List<Piso>, String>(
-      (ref, id) => ref.watch(obtenerPisosUseCaseProvider)(id),
-    );
+    .family<List<Piso>, String>((ref, id) {
+      ref.watch(revisionCatalogoProvider);
+      return ref.watch(obtenerPisosUseCaseProvider)(id);
+    });

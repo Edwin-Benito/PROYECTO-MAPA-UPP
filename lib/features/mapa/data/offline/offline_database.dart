@@ -5,9 +5,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/arista_navegacion.dart';
 import 'package:potro_mapa/features/mapa/domain/entities/nodo_navegacion.dart';
 
+import '../../../catalogo/data/esquema_catalogo.dart';
+
 // Ruta base para la base de datos offline.
 const String _dbName = 'potro_mapa_offline.db';
-const int _dbVersion = 1;
+const int _dbVersion = 2;
 
 // SQLs de creación de tablas.
 const _sqlCreateNodos = '''
@@ -55,36 +57,34 @@ class OfflineDatabase {
 
   OfflineDatabase._internal();
 
-  /// Controlador de la base de datos abierto.
-  Database? _database;
+  Future<Database>? _apertura;
 
-  /// Obtiene la instancia abierta de la base de datos.
-  Future<Database> get database async {
-    _database ??= await _initDatabase();
-    return _database!;
-  }
+  /// Comparte la apertura y permite reintentar si falla.
+  Future<Database> get database => _apertura ??= _initDatabase();
 
-  /// Inicializa la base de datos y crea las tablas.
   Future<Database> _initDatabase() async {
-    final directorio = await getApplicationDocumentsDirectory();
-    final path = join(directorio.path, _dbName);
-
-    return await openDatabase(
-      path,
-      version: _dbVersion,
-      onCreate: (db, version) async {
-        // Crear tablas en el primer inicio.
-        await db.execute(_sqlCreateNodos);
-        await db.execute(_sqlCreateAristas);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        // Migrations futuras aquí.
-        if (oldVersion < 2) {
-          // Ejemplo: await db.execute('ALTER TABLE ...');
-        }
-      },
-    );
+    try {
+      final directorio = await getApplicationDocumentsDirectory();
+      return await abrir(join(directorio.path, _dbName));
+    } catch (_) {
+      _apertura = null;
+      rethrow;
+    }
   }
+
+  static Future<Database> abrir(String ruta) => openDatabase(
+    ruta,
+    version: _dbVersion,
+    onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+    onCreate: (db, version) async {
+      await db.execute(_sqlCreateNodos);
+      await db.execute(_sqlCreateAristas);
+      await crearTablasCatalogo(db);
+    },
+    onUpgrade: (db, anterior, nueva) async {
+      if (anterior < 2) await crearTablasCatalogo(db);
+    },
+  );
 
   /// Inserta o actualiza un nodo en la base de datos.
   Future<void> insertarNodo(NodoNavegacion nodo) async {
@@ -122,36 +122,49 @@ class OfflineDatabase {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query('nodos_navegacion');
 
-    return maps.map((map) => NodoNavegacion(
-      id: map['id'],
-      edificioId: map['edificio_id'],
-      pisoId: map['piso_id'],
-      lat: map['lat'].toDouble(),
-      lng: map['lng'].toDouble(),
-      tipoNodo: map['tipo_nodo'] ?? 'paso',
-      accesible: map['accesible'] == 1,
-    )).toList();
+    return maps
+        .map(
+          (map) => NodoNavegacion(
+            id: map['id'],
+            edificioId: map['edificio_id'],
+            pisoId: map['piso_id'],
+            lat: map['lat'].toDouble(),
+            lng: map['lng'].toDouble(),
+            tipoNodo: map['tipo_nodo'] ?? 'paso',
+            accesible: map['accesible'] == 1,
+          ),
+        )
+        .toList();
   }
 
   /// Obtiene todas las aristas de la base de datos.
   Future<List<AristaNavegacion>> obtenerAristas() async {
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db.query('aristas_navegacion');
+    final List<Map<String, dynamic>> maps = await db.query(
+      'aristas_navegacion',
+    );
 
-    return maps.map((map) => AristaNavegacion(
-      id: map['id'],
-      nodoOrigen: map['nodo_origen'],
-      nodoDestino: map['nodo_destino'],
-      distanciaMetros: map['distancia_metros'].toDouble(),
-      tiempoCaminoSegundos: map['tiempo_camino_segundos'].toInt(),
-      accesible: map['accesible'] == 1,
-      escaleras: map['escaleras'] == 1,
-    )).toList();
+    return maps
+        .map(
+          (map) => AristaNavegacion(
+            id: map['id'],
+            nodoOrigen: map['nodo_origen'],
+            nodoDestino: map['nodo_destino'],
+            distanciaMetros: map['distancia_metros'].toDouble(),
+            tiempoCaminoSegundos: map['tiempo_camino_segundos'].toInt(),
+            accesible: map['accesible'] == 1,
+            escaleras: map['escaleras'] == 1,
+          ),
+        )
+        .toList();
   }
 
   /// Cierra la conexión de la base de datos.
   Future<void> close() async {
-    final db = await database;
-    await db.close();
+    final apertura = _apertura;
+    if (apertura != null) {
+      await (await apertura).close();
+      _apertura = null;
+    }
   }
 }

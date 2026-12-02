@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:potro_mapa/features/busqueda/presentation/screens/busqueda_screen.dart';
+import 'package:potro_mapa/features/catalogo/presentation/catalogo_providers.dart';
+import 'package:potro_mapa/core/router/app_router.dart';
 import 'package:potro_mapa/core/tema/tema.dart';
 import 'package:potro_mapa/features/busqueda/domain/entities/resultado_busqueda.dart';
 import 'package:potro_mapa/features/busqueda/presentation/viewmodels/busqueda_viewmodel.dart';
@@ -68,13 +71,27 @@ class _BusquedaCampus implements BusquedaRepository {
     int limite = 50,
   }) async =>
       (termino == 'aula' || sugerencias && termino.isEmpty) &&
-          (categorias == null || categorias.contains('aula'))
+          (categorias == null ||
+              categorias.isEmpty ||
+              categorias.contains('aula'))
       ? [_aula]
       : [];
 
   @override
   Future<List<TipoEspacio>> obtenerTiposEspacio() async => [];
 }
+
+const _detalleAula = EspacioDetalle(
+  id: 'aula',
+  nombre: 'Aula de pruebas',
+  edificioId: 'doc',
+  edificio: 'Docencia 2',
+  tipo: 'Aula',
+  categoria: 'aula',
+  piso: -1,
+  estado: 'activo',
+  accesos: 'Referencia del catálogo',
+);
 
 const _rutaPrueba = ResultadoRuta(
   geometria: [LatLng(19.9787, -98.6862), LatLng(19.9801, -98.6838)],
@@ -106,8 +123,41 @@ class _RutaPresentacion extends RutaViewModel {
   );
 }
 
+class _CatalogoGuardado extends EstadoCatalogoNotifier {
+  @override
+  EstadoCatalogo build() => (
+    fase: FaseCatalogo.disponible,
+    local: (version: 1, actualizadoEn: DateTime.utc(2026, 12, 1)),
+    falloActualizacion: true,
+    revision: 0,
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('buscar conserva resultados locales si falla la actualización', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          estadoCatalogoProvider.overrideWith(_CatalogoGuardado.new),
+          edificiosCampusProvider.overrideWithValue(
+            const AsyncData([_biblioteca]),
+          ),
+          busquedaRepositoryProvider.overrideWithValue(
+            const _BusquedaCampus(sugerencias: true),
+          ),
+        ],
+        child: const MaterialApp(home: BusquedaScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mostrando el catálogo guardado'), findsOneWidget);
+    expect(find.byKey(const ValueKey('edificio:bib')), findsOneWidget);
+    expect(find.text('Aula de pruebas'), findsOneWidget);
+  });
 
   testWidgets('el panel distingue preparación, fallo local y disponibilidad', (
     tester,
@@ -364,30 +414,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       var consultasPisos = <String>[];
       var consultasEspacios = <String?>[];
-      final router = GoRouter(
-        routes: [
-          GoRoute(
-            path: '/',
-            builder: (_, _) => const Scaffold(
-              body: ResultadoListTile(resultado: _resultadoEdificio),
-            ),
-          ),
-          GoRoute(
-            path: '/mapa',
-            builder: (_, state) => MapaScreen(
-              edificioSolicitado: state.uri.queryParameters['edificio'],
-            ),
-          ),
-          GoRoute(
-            path: '/espacio/:id',
-            builder: (_, state) =>
-                Scaffold(body: Text('Detalle ${state.pathParameters['id']}')),
-          ),
-        ],
-      );
+      final router = AppRouter.crear(ubicacionInicial: '/busqueda');
       addTearDown(router.dispose);
       final container = ProviderContainer(
         overrides: [
+          estadoCatalogoProvider.overrideWith(_CatalogoGuardado.new),
+          busquedaRepositoryProvider.overrideWithValue(const _BusquedaCampus()),
+          detalleEspacioProvider.overrideWith((_, _) async => _detalleAula),
           edificiosCampusProvider.overrideWithValue(
             const AsyncData([_docencia, _biblioteca]),
           ),
@@ -417,9 +450,11 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Docencia 2'));
       await tester.pumpAndSettle();
-      expect(container.read(edificioSeleccionadoProvider), 'doc');
+      expect(find.byType(CapaSelector), findsOneWidget);
+      expect(find.byType(MapaScreen, skipOffstage: false), findsNothing);
       expect(consultasPisos, ['doc']);
       expect(consultasEspacios, isEmpty);
       await tester.tap(find.text('Sótano'));
@@ -428,9 +463,219 @@ void main() {
       await tester.ensureVisible(find.text('Aula de pruebas'));
       await tester.tap(find.text('Aula de pruebas'));
       await tester.pumpAndSettle();
-      expect(find.text('Detalle aula'), findsOneWidget);
+      expect(find.byType(EspacioDetalleScreen), findsOneWidget);
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(CapaSelector), findsOneWidget);
+      expect(find.text('Aula de pruebas'), findsOneWidget);
+      await tester.tap(find.byTooltip('Cerrar edificio'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BusquedaScreen), findsOneWidget);
+      expect(consultasPisos, ['doc']);
+      expect(consultasEspacios, ['sotano']);
     },
   );
+
+  testWidgets('Cerrar y Atrás conservan la lista de edificios de Buscar', (
+    tester,
+  ) async {
+    final edificios = List.generate(
+      22,
+      (i) => Edificio(id: 'e-$i', codigo: 'E-$i', nombre: 'Edificio $i'),
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        estadoCatalogoProvider.overrideWith(_CatalogoGuardado.new),
+        edificiosCampusProvider.overrideWithValue(AsyncData(edificios)),
+        busquedaRepositoryProvider.overrideWithValue(const _BusquedaCampus()),
+        pisosEdificioProvider.overrideWith((_, _) async => const []),
+      ],
+    );
+    final router = AppRouter.crear(ubicacionInicial: '/busqueda');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final filtro = find.widgetWithText(FilterChip, 'Edificio');
+    await tester.ensureVisible(filtro);
+    await tester.tap(filtro);
+    await tester.enterText(find.byType(TextField), 'Edificio');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    final lista = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    final fila = find.byKey(const ValueKey('edificio:e-16'));
+    await tester.scrollUntilVisible(fila, 250, scrollable: lista);
+    await tester.pumpAndSettle();
+    final posicion = tester.state<ScrollableState>(lista).position;
+    final desplazamiento = posicion.pixels;
+    expect(desplazamiento, greaterThan(0));
+
+    for (final usarAtras in [false, true]) {
+      await tester.tap(fila.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(CapaSelector), findsOneWidget);
+      if (usarAtras) {
+        expect(await tester.binding.handlePopRoute(), isTrue);
+      } else {
+        await tester.tap(find.byTooltip('Cerrar edificio'));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(BusquedaScreen).hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Edificio',
+      );
+      expect(tester.widget<FilterChip>(filtro).selected, isTrue);
+      expect(tester.state<ScrollableState>(lista).position, same(posicion));
+      expect(posicion.pixels, desplazamiento);
+      expect(fila.hitTestable(), findsOneWidget);
+      expect(router.canPop(), isFalse);
+    }
+  });
+
+  testWidgets('la ficha de espacio regresa a Buscar; Cómo llegar abre Mapa', (
+    tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        estadoCatalogoProvider.overrideWith(_CatalogoGuardado.new),
+        edificiosCampusProvider.overrideWithValue(const AsyncData([_docencia])),
+        busquedaRepositoryProvider.overrideWithValue(const _BusquedaCampus()),
+        detalleEspacioProvider.overrideWith((_, _) async => _detalleAula),
+        accesosRutaProvider.overrideWith((_) => const {}),
+      ],
+    );
+    final router = AppRouter.crear(ubicacionInicial: '/busqueda');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final filtro = find.widgetWithText(FilterChip, 'Aula');
+    await tester.tap(filtro);
+    await tester.enterText(find.byType(TextField), 'aula');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    final fila = find.byKey(const ValueKey('aula:aula'));
+    final resultados = container.read(busquedaViewModelProvider).requireValue;
+
+    for (final usarAtras in [false, true]) {
+      await tester.tap(fila.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(EspacioDetalleScreen), findsOneWidget);
+      if (usarAtras) {
+        expect(await tester.binding.handlePopRoute(), isTrue);
+      } else {
+        await tester.tap(find.byType(BackButton));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(BusquedaScreen).hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'aula',
+      );
+      expect(tester.widget<FilterChip>(filtro).selected, isTrue);
+      expect(fila.hitTestable(), findsOneWidget);
+      expect(
+        container.read(busquedaViewModelProvider).requireValue,
+        same(resultados),
+      );
+    }
+
+    await tester.tap(fila.hitTestable());
+    await tester.pumpAndSettle();
+    final comoLlegar = find.descendant(
+      of: find.byType(EspacioDetalleScreen),
+      matching: find.text('Cómo llegar'),
+    );
+    await tester.scrollUntilVisible(comoLlegar, 90);
+    await tester.ensureVisible(comoLlegar);
+    await tester.pumpAndSettle();
+    await tester.tap(comoLlegar.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(EspacioDetalleScreen), findsNothing);
+    expect(find.byType(MapaScreen).hitTestable(), findsOneWidget);
+    expect(find.byType(PanelRuta), findsOneWidget);
+    final estado = container.read(rutaViewModelProvider);
+    expect(estado.destino?.espacioId, 'aula');
+    expect(estado.destino?.edificioId, 'doc');
+    expect(estado.destino?.nivel, -1);
+    await container.read(rutaViewModelProvider.notifier).calcular();
+    expect(container.read(rutaViewModelProvider).ruta.value, isNull);
+  });
+
+  testWidgets('Cerrar y Atrás devuelven la ficha al mismo Mapa', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(460, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final container = ProviderContainer.test(
+      overrides: [
+        edificiosCampusProvider.overrideWithValue(const AsyncData([_docencia])),
+        pisosEdificioProvider.overrideWith(
+          (_, id) async => [
+            Piso(id: 'sotano', edificioId: id, numero: -1, nombre: 'Sótano'),
+          ],
+        ),
+        espaciosCatalogoProvider.overrideWith((_, _) async => [_aula]),
+        detalleEspacioProvider.overrideWith((_, _) async => _detalleAula),
+      ],
+    );
+    final router = AppRouter.crear();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final mapa = find.byType(MapaScreen);
+    final elemento = tester.element(mapa);
+    for (final usarAtras in [false, true]) {
+      await tester.tap(find.text('Docencia 2').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(CapaSelector), findsOneWidget);
+      if (usarAtras) {
+        expect(await tester.binding.handlePopRoute(), isTrue);
+      } else {
+        await tester.tap(find.byTooltip('Cerrar edificio'));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(CapaSelector), findsNothing);
+      expect(tester.element(mapa.hitTestable()), same(elemento));
+      expect(router.canPop(), isFalse);
+    }
+    await tester.tap(find.text('Docencia 2').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sótano').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Aula de pruebas'));
+    await tester.tap(find.text('Aula de pruebas').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(EspacioDetalleScreen), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(CapaSelector), findsOneWidget);
+    expect(find.text('Aula de pruebas'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar edificio'));
+    await tester.pumpAndSettle();
+    expect(tester.element(mapa.hitTestable()), same(elemento));
+    expect(router.canPop(), isFalse);
+  });
 
   testWidgets('Cómo llegar cierra el panel del edificio y mantiene el mapa', (
     tester,
@@ -442,17 +687,7 @@ void main() {
         accesosRutaProvider.overrideWith((_) => const {}),
       ],
     );
-    final router = GoRouter(
-      initialLocation: '/mapa?edificio=doc',
-      routes: [
-        GoRoute(
-          path: '/mapa',
-          builder: (_, state) => MapaScreen(
-            edificioSolicitado: state.uri.queryParameters['edificio'],
-          ),
-        ),
-      ],
-    );
+    final router = AppRouter.crear(ubicacionInicial: '/mapa?edificio=doc');
     addTearDown(router.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -489,6 +724,9 @@ void main() {
           overrides: [
             edificiosCampusProvider.overrideWithValue(
               const AsyncData([_docencia, _biblioteca]),
+            ),
+            busquedaRepositoryProvider.overrideWithValue(
+              const _BusquedaCampus(),
             ),
             accesosRutaProvider.overrideWith((_) => const {}),
           ],

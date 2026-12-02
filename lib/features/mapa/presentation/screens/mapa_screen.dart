@@ -16,7 +16,6 @@ import '../../domain/entities/edificio.dart';
 import '../../domain/repositories/routing_service.dart';
 import '../viewmodels/mapa_viewmodel.dart';
 import '../viewmodels/ruta_viewmodel.dart';
-import '../widgets/capa_selector.dart';
 import '../widgets/estilos_mapa.dart';
 import '../widgets/geografia_campus.dart';
 import '../widgets/mapa_mapbox.dart';
@@ -111,27 +110,9 @@ class _MapaScreenState extends ConsumerState<MapaScreen> {
       HapticFeedback.selectionClick();
     }
     try {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
-        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-            ? AnimationStyle.noAnimation
-            : null,
-        builder: (_) => Consumer(
-          builder: (context, ref, _) {
-            final id = ref.watch(edificioSeleccionadoProvider);
-            final actual =
-                ref
-                    .watch(edificiosCampusProvider)
-                    .value
-                    ?.where((e) => e.id == id)
-                    .firstOrNull ??
-                edificio;
-            return CapaSelector(key: ValueKey(actual.id), edificio: actual);
-          },
-        ),
+      await context.pushNamed<void>(
+        'edificioDetalle',
+        pathParameters: {'id': edificio.id},
       );
     } finally {
       if (mounted) setState(() => _panelAbierto = false);

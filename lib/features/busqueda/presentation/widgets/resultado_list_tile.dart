@@ -7,14 +7,9 @@ import '../../domain/entities/resultado_busqueda.dart';
 import '../../../mapa/presentation/widgets/preparar_destino.dart';
 
 class ResultadoListTile extends StatelessWidget {
-  const ResultadoListTile({
-    super.key,
-    required this.resultado,
-    this.cerrarPanel,
-  });
+  const ResultadoListTile({super.key, required this.resultado});
 
   final ResultadoBusqueda resultado;
-  final VoidCallback? cerrarPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -23,14 +18,6 @@ class ResultadoListTile extends StatelessWidget {
     final espacioId = esEdificio
         ? null
         : resultado.espacioPadreId ?? resultado.id;
-    final uri = esEdificio
-        ? Uri(path: '/mapa', queryParameters: {'edificio': resultado.id})
-        : Uri(
-            path: '/espacio/$espacioId',
-            queryParameters: resultado.espacioPadreId == null
-                ? null
-                : {'cubiculo': resultado.id},
-          );
     final color = colorCategoria(resultado.categoria);
     final contexto = [
       if (resultado.edificio.isNotEmpty) resultado.edificio,
@@ -65,15 +52,23 @@ class ResultadoListTile extends StatelessWidget {
                 onPressed: () => mostrarPreparacionRuta(
                   context,
                   destinoDeResultado(resultado),
-                  cerrarPanel: cerrarPanel,
                 ),
               ),
         onTap: () {
           FocusScope.of(context).unfocus();
           if (esEdificio) {
-            context.go(uri.toString());
+            context.pushNamed<void>(
+              'edificioDetalle',
+              pathParameters: {'id': resultado.id},
+            );
           } else {
-            context.push(uri.toString());
+            context.pushNamed<void>(
+              'espacioDetalle',
+              pathParameters: {'id': espacioId!},
+              queryParameters: {
+                if (resultado.espacioPadreId != null) 'cubiculo': resultado.id,
+              },
+            );
           }
         },
       ),

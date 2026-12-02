@@ -10,20 +10,15 @@ import 'package:potro_mapa/features/mapa/domain/entities/nodo_navegacion.dart';
 /// Proporciona acceso a los nodos y aristas del grafo peatonal del campus
 /// almacenados en el esquema `navegacion`.
 class SupabaseNavegacionDataSource {
-  SupabaseNavegacionDataSource(this._client);
+  SupabaseNavegacionDataSource(this._conectar);
 
-  final sb.SupabaseClient _client;
+  final Future<sb.SupabaseClient> Function() _conectar;
 
   /// Obtiene todos los nodos de navegación.
   ///
   /// Si se proporciona [edificioId], filtra solo los nodos de ese edificio.
-  Future<List<NodoNavegacion>> obtenerNodos({
-    String? edificioId,
-  }) async {
-    var query = _client
-        .schema('navegacion')
-        .from('nodos')
-        .select();
+  Future<List<NodoNavegacion>> obtenerNodos({String? edificioId}) async {
+    var query = (await _conectar()).schema('navegacion').from('nodos').select();
 
     if (edificioId != null && edificioId.isNotEmpty) {
       query = query.eq('edificio_id', edificioId);
@@ -38,7 +33,7 @@ class SupabaseNavegacionDataSource {
 
   /// Obtiene todas las aristas de navegación.
   Future<List<AristaNavegacion>> obtenerAristas() async {
-    final response = await _client
+    final response = await (await _conectar())
         .schema('navegacion')
         .from('aristas')
         .select();

@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:potro_mapa/core/di/providers.dart';
-import 'package:potro_mapa/features/busqueda/data/datasources/supabase_busqueda_datasource.dart';
-import 'package:potro_mapa/features/busqueda/data/repositories/busqueda_repository_impl.dart';
+import 'package:potro_mapa/features/catalogo/presentation/catalogo_providers.dart';
 import 'package:potro_mapa/features/busqueda/domain/entities/resultado_busqueda.dart';
 import 'package:potro_mapa/features/busqueda/domain/repositories/busqueda_repository.dart';
 import 'package:potro_mapa/features/busqueda/domain/usecases/buscar_global.dart';
@@ -14,18 +12,9 @@ const int kLimiteSugerencias = 30;
 /// Cantidad máxima de resultados para una búsqueda con término o filtros.
 const int kLimiteResultados = 50;
 
-/// Proveedor del datasource de búsqueda de Supabase.
-final supabaseBusquedaDataSourceProvider = Provider<SupabaseBusquedaDataSource>(
-  (ref) {
-    final client = ref.watch(supabaseClientProvider);
-    return SupabaseBusquedaDataSource(client);
-  },
-);
-
 /// Proveedor del repositorio de búsqueda.
 final busquedaRepositoryProvider = Provider<BusquedaRepository>((ref) {
-  final dataSource = ref.watch(supabaseBusquedaDataSourceProvider);
-  return BusquedaRepositoryImpl(dataSource);
+  return ref.watch(catalogoLocalProvider);
 });
 
 /// Proveedor del caso de uso BuscarGlobal.
@@ -68,6 +57,7 @@ class BusquedaViewModel extends Notifier<AsyncValue<List<ResultadoBusqueda>>> {
 
   @override
   AsyncValue<List<ResultadoBusqueda>> build() {
+    ref.listen(revisionCatalogoProvider, (_, _) => _ejecutar());
     Future.microtask(() {
       if (ref.mounted && _solicitud == 0) return _ejecutar();
     });
@@ -177,8 +167,9 @@ final espaciosCatalogoProvider = FutureProvider.autoDispose
         int limite,
         int desplazamiento,
       })
-    >(
-      (ref, criterios) => ref
+    >((ref, criterios) {
+      ref.watch(revisionCatalogoProvider);
+      return ref
           .watch(busquedaRepositoryProvider)
           .buscarEspacios(
             criterios.termino,
@@ -186,5 +177,5 @@ final espaciosCatalogoProvider = FutureProvider.autoDispose
             pisoId: criterios.pisoId,
             limite: criterios.limite,
             desplazamiento: criterios.desplazamiento,
-          ),
-    );
+          );
+    });

@@ -10,12 +10,12 @@ sanitarios y oficinas.
 
 - **Mapa interactivo** con el SDK oficial de Mapbox en Android e iOS. Linux se usa para desarrollo y procesamiento geográfico.
   - Perímetro del campus con los vértices A–F del KML.
-  - Pines de DOC‑1, DOC‑2 y BIB‑01 con selección y centrado automático.
+  - Pines de edificios del catálogo local con selección y centrado automático.
   - Controles de cámara, capas y ubicación puntual bajo demanda.
-  - El pin, el carrusel y la búsqueda abren el panel de plantas. Los espacios se consultan al expandir una planta o buscar dentro del edificio.
+  - El pin, el carrusel y la búsqueda abren el panel de plantas. Los espacios se consultan al expandir una planta o buscar dentro del edificio. Cerrar la ficha o pulsar Atrás conserva la pestaña de origen, incluidos los filtros y el desplazamiento de Buscar. «Ver en el mapa» y «Cómo llegar» abren Mapa.
 - **Búsqueda del campus**
   - Campo de texto con *debounce* (275 ms) para no consultar en cada tecla.
-  - Coincidencias parciales sin distinguir mayúsculas ni acentos, con filtros por categoría. Los cubículos y ocupantes se incluyen cuando el catálogo los publica.
+  - Coincidencias parciales en SQLite sin distinguir mayúsculas ni acentos, con filtros por categoría. El inventario inicial incluye edificios y plantas. Las fichas interiores requieren un inventario público verificado.
   - Sugerencias iniciales del catálogo y estados de carga, vacío y error.
 - **Ficha de espacio**
   - Categoría, estado, edificio, nivel, capacidad, descripción y accesos.
@@ -46,6 +46,7 @@ lib/
 ├── core/                  # tema, router, errores, widgets y utilidades
 ├── features/
 │   ├── mapa/              # dominio, datos, viewmodel y pantalla del mapa
+│   ├── catalogo/          # snapshot, SQLite y actualización del catálogo
 │   ├── busqueda/          # buscador, filtros y sugerencias
 │   ├── espacio/           # ficha de detalle de un espacio
 │   └── info/              # información y privacidad
@@ -54,8 +55,7 @@ lib/
 
 - **Estado:** Riverpod 3 (`Notifier` / `AsyncNotifier`).
 - **Navegación:** `go_router` 18 con `StatefulShellRoute.indexedStack`.
-- **Datos:** Supabase (`supabase_flutter`), tres esquemas:
-  `catalogo`, `navegacion` y `plataforma`.
+- **Datos:** SQLite para las consultas al campus desde el primer arranque. El [catálogo offline](docs/arquitectura/CATALOGO_OFFLINE.md) admite actualizaciones desde una publicación pública versionada.
 - **Mapa:** `mapbox_maps_flutter` 3.36.0, como único renderizador. Las capas del campus se entregan al SDK como GeoJSON y el catálogo se consulta mediante el ViewModel de Riverpod.
 
 ## Requisitos
@@ -102,7 +102,7 @@ polígonos y accesos. `building_code` contiene un código existente en Supabase
 cuando se conoce. La conversión usa posiciones 2D en orden longitud, latitud.
 
 Mapbox dibuja el perímetro y los polígonos de edificios. Los pines del catálogo
-usan las coordenadas de Supabase y, cuando faltan, el punto GeoJSON del mismo
+usan las coordenadas del inventario local y, cuando faltan, el punto GeoJSON del mismo
 código. Los accesos esperan verificación de campo antes de usarse para routing.
 Los dos puntos de la segunda planta de la biblioteca están identificados con
 `level: 2` y `routing_destination: false`.
@@ -152,8 +152,11 @@ En macOS con Xcode, usa `flutter build ios --simulator` para verificar la compil
 
 `RoutingService` recibe un origen GPS reciente o un acceso exterior confirmado
 de un edificio. El destino de catálogo se mantiene separado del punto de
-llegada. La geometría calculada alimentará la capa de ruta de Mapbox. Mapas
-descargables, catálogo SQLite y routing offline se validarán por separado.
+llegada. La geometría calculada alimenta la capa de ruta de Mapbox. La
+[validación de fase 4](docs/arquitectura/CATALOGO_OFFLINE.md#evidencia-acumulada-y-paso-40)
+cubre el catálogo SQLite y la experiencia sin red en Android x86_64. El cálculo
+experimental con Valhalla nativo se probó por separado. El mapa visual desde
+el primer arranque offline corresponde a la fase 5.
 
 Para evaluar FTS5 con SQLite del dispositivo, ejecuta
 `CREATE VIRTUAL TABLE temp.fts_probe USING fts5(texto, tokenize='unicode61 remove_diacritics 2')`

@@ -12,6 +12,10 @@ class Edificio {
   /// Código interno del edificio (ej. "EC-01").
   final String codigo;
 
+  final List<String> alias;
+
+  String get textoBusqueda => [nombre, codigo, id, ...alias].join(' ');
+
   /// Coordenadas geográficas del edificio (lat/lng u otros campos del mapa).
   /// Puede ser `null` si aún no se han georreferenciado.
   final Map<String, dynamic>? coordenadas;
@@ -28,6 +32,7 @@ class Edificio {
     required this.nombre,
     required this.codigo,
     this.coordenadas,
+    this.alias = const [],
     this.activo = true,
     this.tipoEdificio = 'acceso_directo',
   });
@@ -39,6 +44,7 @@ class Edificio {
     String? codigo,
     Map<String, dynamic>? coordenadas,
     bool? activo,
+    List<String>? alias,
     String? tipoEdificio,
   }) {
     return Edificio(
@@ -47,6 +53,7 @@ class Edificio {
       codigo: codigo ?? this.codigo,
       coordenadas: coordenadas ?? this.coordenadas,
       activo: activo ?? this.activo,
+      alias: alias ?? this.alias,
       tipoEdificio: tipoEdificio ?? this.tipoEdificio,
     );
   }
@@ -66,11 +73,20 @@ class Edificio {
           codigo == other.codigo &&
           coordenadas == other.coordenadas &&
           activo == other.activo &&
-          tipoEdificio == other.tipoEdificio;
+          tipoEdificio == other.tipoEdificio &&
+          alias.length == other.alias.length &&
+          alias.asMap().entries.every((e) => e.value == other.alias[e.key]);
 
   @override
-  int get hashCode =>
-      Object.hash(id, nombre, codigo, coordenadas, activo, tipoEdificio);
+  int get hashCode => Object.hash(
+    id,
+    nombre,
+    codigo,
+    coordenadas,
+    activo,
+    tipoEdificio,
+    Object.hashAll(alias),
+  );
 
   @override
   String toString() => 'Edificio(id: $id, nombre: $nombre, codigo: $codigo)';

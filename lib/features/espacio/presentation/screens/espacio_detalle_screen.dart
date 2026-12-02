@@ -85,7 +85,11 @@ class _Contenido extends ConsumerWidget {
         .firstOrNull;
     final tituloDestino = seleccionado == null
         ? espacio.nombre
-        : '${seleccionado.nombreOcupante} · Cubículo ${seleccionado.numeroCubiculo}';
+        : [
+            if (seleccionado.nombreOcupante.isNotEmpty)
+              seleccionado.nombreOcupante,
+            'Cubículo ${seleccionado.numeroCubiculo}',
+          ].join(' · ');
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
@@ -114,8 +118,14 @@ class _Contenido extends ConsumerWidget {
                         ListTile(
                           selected: cubiculo.id == cubiculoId,
                           contentPadding: EdgeInsets.zero,
-                          title: Text(cubiculo.nombreOcupante),
-                          subtitle: Text('Cubículo ${cubiculo.numeroCubiculo}'),
+                          title: Text(
+                            cubiculo.nombreOcupante.isEmpty
+                                ? 'Cubículo ${cubiculo.numeroCubiculo}'
+                                : cubiculo.nombreOcupante,
+                          ),
+                          subtitle: cubiculo.nombreOcupante.isEmpty
+                              ? null
+                              : Text('Cubículo ${cubiculo.numeroCubiculo}'),
                           onTap: () => context.replace(
                             Uri(
                               path: '/espacio/${espacio.id}',

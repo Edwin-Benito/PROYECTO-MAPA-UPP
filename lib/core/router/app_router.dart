@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:potro_mapa/core/tema/tema.dart';
@@ -8,6 +9,8 @@ import 'package:potro_mapa/features/espacio/presentation/screens/espacio_detalle
 import 'package:potro_mapa/features/info/presentation/screens/info_screen.dart';
 import 'package:potro_mapa/features/info/presentation/screens/privacidad_screen.dart';
 import 'package:potro_mapa/features/mapa/presentation/screens/mapa_screen.dart';
+import 'package:potro_mapa/features/mapa/presentation/viewmodels/mapa_viewmodel.dart';
+import 'package:potro_mapa/features/mapa/presentation/widgets/capa_selector.dart';
 
 /// Llave global del navegador raíz.
 ///
@@ -24,14 +27,20 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
 ///  - `/mapa`        : mapa interactivo principal (rama 0)
 ///  - `/busqueda`    : buscador de espacios (rama 1)
 ///  - `/info`        : información de la aplicación (rama 2)
+///  - `/edificio/:id`: ficha modal de un edificio
 ///  - `/espacio/:id` : detalle de un espacio (pantalla completa)
 ///  - `/privacidad`  : política de privacidad (pantalla completa)
 class AppRouter {
   AppRouter._();
 
-  static final GoRouter router = GoRouter(
-    navigatorKey: rootNavigatorKey,
-    initialLocation: '/',
+  static final GoRouter router = crear(navigatorKey: rootNavigatorKey);
+
+  static GoRouter crear({
+    GlobalKey<NavigatorState>? navigatorKey,
+    String ubicacionInicial = '/',
+  }) => GoRouter(
+    navigatorKey: navigatorKey,
+    initialLocation: ubicacionInicial,
     debugLogDiagnostics: true,
     routes: [
       GoRoute(path: '/', name: 'inicio', redirect: (context, state) => '/mapa'),
@@ -72,11 +81,20 @@ class AppRouter {
           ),
         ],
       ),
+      GoRoute(
+        path: '/edificio/:id',
+        name: 'edificioDetalle',
+        parentNavigatorKey: navigatorKey,
+        pageBuilder: (context, state) => _FichaEdificioPage(
+          key: state.pageKey,
+          id: state.pathParameters['id']!,
+        ),
+      ),
       // Rutas de pantalla completa sobre el navegador raíz.
       GoRoute(
         path: '/espacio/:id',
         name: 'espacioDetalle',
-        parentNavigatorKey: rootNavigatorKey,
+        parentNavigatorKey: navigatorKey,
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
           return EspacioDetalleScreen(
@@ -88,11 +106,55 @@ class AppRouter {
       GoRoute(
         path: '/privacidad',
         name: 'privacidad',
-        parentNavigatorKey: rootNavigatorKey,
+        parentNavigatorKey: navigatorKey,
         builder: (context, state) => const PrivacidadScreen(),
       ),
     ],
     errorBuilder: (context, state) => const _PantallaError(),
+  );
+}
+
+class _FichaEdificioPage extends Page<void> {
+  const _FichaEdificioPage({required super.key, required this.id});
+
+  final String id;
+
+  @override
+  Route<void> createRoute(BuildContext context) => ModalBottomSheetRoute<void>(
+    settings: this,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : null,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    builder: (context) => Consumer(
+      builder: (context, ref, _) {
+        final edificios = ref.watch(edificiosCampusProvider);
+        final edificio = edificios.value?.where((e) => e.id == id).firstOrNull;
+        if (edificio != null) return CapaSelector(edificio: edificio);
+        return SafeArea(
+          top: false,
+          child: ListTile(
+            title: Text(
+              edificios.isLoading
+                  ? 'Buscando el edificio…'
+                  : 'El edificio no está disponible en el catálogo.',
+            ),
+            trailing: CloseButton(
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/mapa');
+                }
+              },
+            ),
+          ),
+        );
+      },
+    ),
   );
 }
 

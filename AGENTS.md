@@ -26,6 +26,8 @@
 
 ## 🗄️ Database (Supabase)
 
+The mobile app reads its [versioned local catalog](docs/arquitectura/CATALOGO_OFFLINE.md) without connecting to Supabase. The following SQL instructions describe the legacy backend setup.
+
 Eight SQL scripts must be executed **in order** from the Supabase SQL Editor:
 
 1. `docs/modelo-datos.sql` — schemas, tables, enums, indices, RLS, GRANT
@@ -65,13 +67,13 @@ lib/
 │   ├── busqueda/   # buscador con debounce (275 ms), chips, sugerencias
 │   ├── espacio/    # ficha de detalle de un espacio
 │   └── info/       # información y privacidad
-└── main.dart       # entrypoint: WidgetsFlutterBinding → AppConfig.init → Supabase.init → ProviderScope
+└── main.dart       # entrypoint: WidgetsFlutterBinding → AppConfig.init → ProviderScope → catálogo SQLite
 ```
 
 **Key conventions:**
 - **Feature-first**: all files for a feature live under `lib/features/<feature>/`
 - **MVVM + Riverpod**: `viewmodels` hold `Notifier`/`AsyncNotifier`; widgets read via `ref.watch`
-- **Navigation**: `go_router` with `StatefulShellRoute.indexedStack` preserving tab state
+- **Navigation**: `go_router` with `StatefulShellRoute.indexedStack` preserving tab state. Push building and space details over the current branch. Close and Android Back pop the detail. Only explicit map or route actions switch to Mapa.
 - **Categories**: `kCategoriasEspacio` in `etiquetas.dart` must match the CHECK constraint in the DB (no accents, lowercase)
 
 ---

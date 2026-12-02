@@ -17,7 +17,14 @@ String normalizarBusqueda(String texto) {
       .replaceAll(RegExp(r'\s+'), ' ');
 }
 
+/// La consulta puede estar vacía para mostrar sugerencias, o tener dos caracteres.
+bool consultaBusquedaValida(String consulta) {
+  final normalizada = normalizarBusqueda(consulta);
+  return normalizada.isEmpty || normalizada.runes.length >= 2;
+}
+
 bool coincideBusqueda(String valor, String consulta) {
+  if (!consultaBusquedaValida(consulta)) return false;
   final objetivo = normalizarBusqueda(valor);
   return normalizarBusqueda(consulta).split(' ').every(objetivo.contains);
 }

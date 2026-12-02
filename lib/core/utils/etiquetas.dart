@@ -15,6 +15,18 @@ const List<String> kCategoriasEspacio = [
   'oficina',
 ];
 
+/// Categorías adicionales contempladas por el SRS o el SQL de ampliación.
+const List<String> kCategoriasBusqueda = [
+  'edificio',
+  ...kCategoriasEspacio,
+  'enfermeria',
+  'coordinacion',
+  'auditorio',
+  'sala_conferencias',
+  'tienda',
+  'cubiculo',
+];
+
 /// Normaliza una categoría para compararla con las claves de la base.
 String normalizarCategoria(String categoria) => categoria.trim().toLowerCase();
 
@@ -36,6 +48,12 @@ String etiquetaCategoria(String categoria) {
       return 'Oficina';
     case 'cubiculo':
       return 'Cubículo';
+    case 'enfermeria':
+      return 'Enfermería';
+    case 'coordinacion':
+      return 'Coordinación';
+    case 'sala_conferencias':
+      return 'Sala de conferencias';
     case 'edificio':
       return 'Edificio';
     case '':

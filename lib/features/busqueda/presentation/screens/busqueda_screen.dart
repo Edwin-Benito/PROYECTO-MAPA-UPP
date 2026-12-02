@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errores/mensajes_error.dart';
+import '../../../catalogo/presentation/catalogo_providers.dart';
 import '../../../../core/tema/tema.dart';
 import '../../../../core/utils/etiquetas.dart';
 import '../../../../core/utils/texto_busqueda.dart';
@@ -17,6 +18,7 @@ class BusquedaScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final catalogo = ref.watch(estadoCatalogoProvider);
     final espacios = ref.watch(busquedaViewModelProvider);
     final viewModel = ref.read(busquedaViewModelProvider.notifier);
     final categorias = viewModel.categorias;
@@ -30,7 +32,7 @@ class BusquedaScreen extends ConsumerWidget {
     final resultados = [
       if (incluirEdificios)
         for (final e in edificios?.value ?? const [])
-          if (coincideBusqueda('${e.nombre} ${e.codigo}', viewModel.termino))
+          if (coincideBusqueda(e.textoBusqueda, viewModel.termino))
             ResultadoBusqueda(
               id: e.id,
               edificioId: e.id,
@@ -47,8 +49,12 @@ class BusquedaScreen extends ConsumerWidget {
         (edificios?.isLoading ?? false);
 
     Future<void> recargar() async {
+      final actualizacion = ref
+          .read(estadoCatalogoProvider.notifier)
+          .actualizar(manual: true);
       if (incluirEdificios) ref.invalidate(mapaViewModelProvider);
       if (!soloEdificios) await viewModel.recargar();
+      await actualizacion;
     }
 
     return Scaffold(
@@ -66,7 +72,7 @@ class BusquedaScreen extends ConsumerWidget {
               child: BuscadorTexto(onChanged: viewModel.buscar),
             ),
             FiltroChips(
-              categorias: const ['edificio', ...kCategoriasEspacio, 'cubiculo'],
+              categorias: kCategoriasBusqueda,
               seleccionadas: categorias,
               onSeleccionada: viewModel.establecerCategorias,
             ),
@@ -93,6 +99,32 @@ class BusquedaScreen extends ConsumerWidget {
                       return ResultadoListTile(
                         key: ValueKey('${resultado.categoria}:${resultado.id}'),
                         resultado: resultado,
+                      );
+                    }
+                    if (catalogo.local != null && catalogo.falloActualizacion) {
+                      return const ListTile(
+                        title: Text('Mostrando el catálogo guardado'),
+                        subtitle: Text(
+                          'Desliza para reintentar la actualización.',
+                        ),
+                      );
+                    }
+                    if (catalogo.fase == FaseCatalogo.actualizando) {
+                      return const ListTile(
+                        title: Text('Buscando una actualización del catálogo…'),
+                      );
+                    }
+                    if (catalogo.fase == FaseCatalogo.sinCatalogo &&
+                        fallo != null) {
+                      return ListTile(
+                        title: const Text(
+                          'No hay un catálogo local disponible',
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Reintentar',
+                          onPressed: recargar,
+                          icon: const Icon(Icons.refresh),
+                        ),
                       );
                     }
                     if (fallo != null) {

@@ -448,26 +448,27 @@ accesibilidad. El anteproyecto propone Drift, un cliente web compartido
 y planos interiores interactivos. El código actual usa SQLite mediante
 `sqflite`, distribuye la app cartográfica solo en móvil y conserva
 indicaciones interiores textuales. Las diferencias requieren decisión
-de producto para la aceptación completa del SRS.
+de producto para la aceptación completa del SRS. La fase 4 está validada
+dentro del alcance implementado, incluido UX-F4-001 en Android x86_64.
+El cierre administrativo espera el commit autorizado. [Evidencia de fase 4](CATALOGO_OFFLINE.md#evidencia-acumulada-y-paso-40).
 
 | Prioridad | Hallazgo y acción |
 | --- | --- |
-| P0 · Carencia confirmada | **Fase 4.** Persistir el catálogo publicado y versionado en SQLite. Reutilizar repositorios y búsqueda. Entregar un conjunto inicial local para el primer arranque sin red y sincronizar oportunistamente con Supabase mediante transacciones que conserven el último conjunto válido y apliquen bajas. Probar arranque, búsqueda, ficha, reinicio y pérdida de red. El esquema offline existente solo cubre nodos y aristas antiguos. |
 | P0 · Carencia confirmada | **Fase 5.** Garantizar cobertura cartográfica local del campus con el SDK Mapbox. Definir provisión inicial compatible con sus términos, descarga explícita y reanudable, estado de disponibilidad y recuperación. Comprobar que un arranque desconectado use recursos instalados sin depender de la caché ambiental. Si la instalación previa de recursos es indispensable, reflejarla en el alcance de entrega y validar el requisito de primer arranque. |
-| P0 · Bloqueo de aceptación en dispositivo | **Rutas reales y entrega Android.** El GeoJSON actual no tiene accesos exteriores verificados habilitados. JOSM y la validación en campo deben aportar un grafo y al menos un conjunto mínimo de destinos comprobados sin `VALHALLA_TEST_ACCESS`, incluido revisar el ajuste de ~21 m en Biblioteca. Probar el APK seleccionando offline en un ARM64 físico y con el host HTTP y Supabase inaccesibles. El Gradle actual firma release con la clave debug. Configurar firma de distribución y validar la ejecución en 16 KB antes de distribuir a destinos que la requieran. |
+| P0 · Bloqueo de aceptación en dispositivo | **Accesos exteriores.** El GeoJSON actual no tiene accesos exteriores verificados habilitados. JOSM y la validación en campo deben aportar un grafo y al menos un conjunto mínimo de destinos comprobados sin `VALHALLA_TEST_ACCESS`, incluido revisar el ajuste de ~21 m en Biblioteca. |
 | P0 · Riesgo para habilitar escrituras administrativas | **Panel web.** El SQL versionado permite insertar y actualizar el perfil propio sin restringir `rol_app` en esas políticas. `es_admin_o_ti()` confía en ese campo. La posibilidad de elevar privilegios depende de los permisos efectivos del entorno y no se comprobó en producción. Antes de habilitar escritura, separar el otorgamiento de roles de la edición del perfil y probar en un entorno aislado que lectores y editores no puedan asignarse permisos. Requerir MFA para roles de escritura, RLS con mínimo privilegio y bitácora inalterable. Ninguna clave de servicio en el navegador. [Esquema y políticas SQL](../modelo-datos.sql). |
-| P1 · Pruebas y deuda técnica | Medir arranque, latencia, memoria, batería, almacenamiento y sesiones largas en ARM64. Completar `no_route`, incompatibilidad real, recuperación y restauración. Evaluar Variant API de Gradle cuando se trabaje en empaquetado. Validar iOS HTTP en Xcode si se incluye una entrega temporal conectada. |
+| P1 · Catálogo y rendimiento | Incorporar el inventario institucional autorizado y sincronización con un publicador autorizado. Medir inicialización aislada y p95 integral de búsqueda. PERF-001 (jank) y PERF-002 (fotogramas omitidos al arrancar) siguen abiertos. Medir y optimizar arranque, memoria y fluidez. |
+| P1 · Compatibilidad y deuda técnica | Validar Android offline en ARM64 físico y con páginas reales de 16 KiB. Medir latencia, memoria, batería, almacenamiento y sesiones largas con el host HTTP y Supabase inaccesibles. Preparar la firma de distribución antes de publicar, dado que el Gradle actual firma release con la clave debug. Completar `no_route`, incompatibilidad real, recuperación y restauración. Evaluar Variant API de Gradle cuando se trabaje en empaquetado. Validar iOS HTTP en Xcode si se incluye una entrega temporal conectada. |
 | P2 · Diferible del MVP Android | Valhalla nativo en iOS, distribución remota de grafos en producción y análisis del origen de los huecos en los APK debug. La disponibilización permanente y optimización del servidor Valhalla HTTP quedan fuera de los requisitos del MVP Android. |
 
-Para el **11 de diciembre de 2026**, objetivo provisional, iniciar fase 4
-y reservar un frente de panel web separado de la app móvil. El mínimo del
+Para el **11 de diciembre de 2026**, objetivo provisional, reservar un
+frente de panel web separado de la app móvil. El mínimo del
 panel comprende acceso institucional con MFA, alta, edición y baja lógica
 de espacios con validación y trazabilidad (RF-ADM-001/002/003/005). Mantener
 avisos con vigencia (RF-ADM-006) como siguiente entrega del panel. El
 panel publica datos del catálogo que el móvil sincroniza al recuperar
 conexión. Mantener la firma y distribución de grafos como proceso
-separado. La fase 4, el panel en pruebas y la preparación de regiones
-Mapbox pueden avanzar con datos actuales mientras progresa JOSM.
+separado. El panel en pruebas y la preparación de regiones Mapbox pueden avanzar con datos actuales mientras progresa JOSM.
 La aceptación conjunta requiere un arranque frío y una ruta real sin
 servidor HTTP, con el catálogo y el mapa disponibles localmente, más la
 validación de los accesos con el grafo definitivo.

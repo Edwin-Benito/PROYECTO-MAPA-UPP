@@ -72,7 +72,6 @@ class _CapaSelectorState extends ConsumerState<CapaSelector> {
                           piso: null,
                           indicaciones: null,
                         ),
-                        cerrarPanel: () => Navigator.pop(context),
                       ),
                     ),
                   ),
@@ -231,10 +230,7 @@ class _PaginaEspacios extends ConsumerWidget {
               if (resultados.isEmpty)
                 const ListTile(title: Text('No se encontraron espacios')),
               for (final resultado in resultados.take(_tamanoPagina))
-                ResultadoListTile(
-                  resultado: resultado,
-                  cerrarPanel: () => Navigator.pop(context),
-                ),
+                ResultadoListTile(resultado: resultado),
               if (anterior != null ||
                   (resultados.length > _tamanoPagina && verMas != null))
                 Wrap(

@@ -32,3 +32,4 @@ flutter:
   assets:
     - config.env
     - assets/geo/
+    - assets/catalogo/
